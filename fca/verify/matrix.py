@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import time
 from pathlib import Path
 
 from fca.build.universal import build
 
-LEVELS = ("verificado", "compilado", "fallo", "sin herramienta", "sin ruta")
+LEVELS = ("verificado", "alternativa", "compilado", "fallo", "sin herramienta", "sin ruta")
 
 
 def classify(item: dict, expected: str) -> str:
@@ -29,9 +30,18 @@ def _reason(item: dict) -> str:
     return "; ".join([attempt["reason"], *errors[:2]])[:300]
 
 
+def _save(record: Path, row: dict) -> None:
+    with record.with_suffix(".lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        saved = json.loads(record.read_text())["results"] if record.is_file() else []
+        rows = {(item["fixture"], item["target"]): item for item in [*saved, row]}
+        temporary = record.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"schema_version": 1, "results": [rows[key] for key in sorted(rows)]}, indent=1,
+                                        ensure_ascii=False) + "\n")
+        temporary.replace(record)
+
+
 def run_matrix(fixtures: Path, output: Path, record: Path, pairs, *, online=False, timeout=240) -> list[dict]:
-    saved = json.loads(record.read_text()) if record.is_file() else {"schema_version": 1, "results": []}
-    rows = {(row["fixture"], row["target"]): row for row in saved["results"]}
     done = []
     for name, target in pairs:
         try:
@@ -40,15 +50,14 @@ def run_matrix(fixtures: Path, output: Path, record: Path, pairs, *, online=Fals
         except ValueError as exc:
             item = {"target": target, "status": "failed", "attempts": [{"status": "failed", "reason": str(exc)}]}
         level = classify(item, f"fca {name} 42")
+        other = next((entry for entry in item.get("attempts", []) if entry.get("adapter") != item.get("adapter")), None)
+        if level == "verificado" and other:
+            level = "alternativa"
         row = {"fixture": name, "target": item["target"], "level": level, "adapter": item.get("adapter", ""),
                "plan": item.get("plan", ""), "engine": item.get("run", {}).get("engine", ""),
                "format": " ".join(filter(None, (item["artifacts"][0]["format"], item["artifacts"][0]["arch"]))) if item.get("artifacts") else "",
-               "reason": "" if level == "verificado" else _reason(item), "date": time.strftime("%Y-%m-%d")}
-        rows[(name, row["target"])] = row
+               "reason": "" if level == "verificado" else other["reason"] if level == "alternativa" else _reason(item), "date": time.strftime("%Y-%m-%d")}
         done.append(row)
-        saved["results"] = [rows[key] for key in sorted(rows)]
-        temporary = record.with_suffix(".tmp")
-        temporary.write_text(json.dumps(saved, indent=1, ensure_ascii=False) + "\n")
-        temporary.replace(record)
+        _save(record, row)
         print(f"{level:<16}{name:<14}{row['target']:<26}{row['plan']:<20}{row['reason'][:140]}", flush=True)
     return done
