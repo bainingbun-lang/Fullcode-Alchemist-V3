@@ -98,7 +98,7 @@ def _cmake(name: str, context: Context, *options) -> Plan:
     network = "OFF" if context.online else "ON"
     cmake = context.tool("cmake")
     return _collected(name, context,
-                      step(cmake, "-S", ".", "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Release",
+                      step(cmake, "-S", ".", "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
                            f"-DFETCHCONTENT_FULLY_DISCONNECTED={network}", *options),
                       step(cmake, "--build", build, "--parallel", context.jobs), source=build)
 

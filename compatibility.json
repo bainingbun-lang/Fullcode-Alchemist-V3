@@ -2,6 +2,28 @@
  "schema_version": 1,
  "results": [
   {
+   "fixture": "ada",
+   "target": "aarch64-android",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing gnat: no known package here",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "assembly",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "assembly",
+   "plan": "clang-as",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "assembly",
    "target": "x86_64-linux-musl",
    "level": "sin ruta",
@@ -24,14 +46,25 @@
    "date": "2026-12-25"
   },
   {
-   "fixture": "bun",
+   "fixture": "awk",
    "target": "aarch64-android",
    "level": "verificado",
+   "adapter": "awk",
+   "plan": "awk-script",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "bun",
+   "target": "aarch64-android",
+   "level": "alternativa",
    "adapter": "npm",
    "plan": "npm-package",
    "engine": "host",
    "format": "data",
-   "reason": "",
+   "reason": "exit code 1",
    "date": "2026-12-25"
   },
   {
@@ -58,6 +91,17 @@
   },
   {
    "fixture": "c",
+   "target": "arm-android",
+   "level": "sin ruta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "no cross route to arm-android",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
    "target": "arm-linux-musleabihf",
    "level": "verificado",
    "adapter": "c-family",
@@ -65,6 +109,28 @@
    "engine": "qemu-arm",
    "format": "ELF arm",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "avr-freestanding",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1; Unversioned target triples are not supported!; 'asm/types.h' file not found",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "mips-linux-musl",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "",
+   "format": "ELF mips",
+   "reason": "nothing here can execute mips-linux-musl programs",
    "date": "2026-12-25"
   },
   {
@@ -80,6 +146,17 @@
   },
   {
    "fixture": "c",
+   "target": "riscv32-freestanding",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1; 'stdio.h' file not found",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "c-family",
@@ -87,6 +164,17 @@
    "engine": "qemu-riscv64",
    "format": "ELF riscv64",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "thumb-freestanding-eabi",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1; 'stdio.h' file not found",
    "date": "2026-12-25"
   },
   {
@@ -109,6 +197,28 @@
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "x86-android",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "android-ndk",
+   "engine": "",
+   "format": "ELF x86",
+   "reason": "nothing here can execute x86-android programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "x86_64-android",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "android-ndk",
+   "engine": "",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-android programs",
    "date": "2026-12-25"
   },
   {
@@ -288,6 +398,50 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "cpp",
+   "target": "arm-android",
+   "level": "sin ruta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "no cross route to arm-android",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cpp",
+   "target": "x86-android",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "android-ndk",
+   "engine": "",
+   "format": "ELF x86",
+   "reason": "nothing here can execute x86-android programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cpp",
+   "target": "x86_64-android",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "android-ndk",
+   "engine": "",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-android programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "crystal",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "crystal",
+   "plan": "crystal",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "csharp",
    "target": "aarch64-android",
    "level": "verificado",
@@ -295,6 +449,17 @@
    "plan": "dotnet-portable",
    "engine": "host",
    "format": "CLR x86",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "d",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "d",
+   "plan": "ldc2",
+   "engine": "host",
+   "format": "ELF aarch64",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -354,6 +519,39 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "fish",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "fish",
+   "plan": "fish-script",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "forth",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "forth",
+   "plan": "forth-script",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "fortran",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "fortran",
+   "plan": "fortran",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "fsharp",
    "target": "aarch64-android",
    "level": "verificado",
@@ -361,6 +559,17 @@
    "plan": "dotnet-portable",
    "engine": "host",
    "format": "CLR x86",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "gleam",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "gleam",
+   "plan": "gleam-shipment",
+   "engine": "host",
+   "format": "script",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -427,6 +636,17 @@
    "plan": "go-build",
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "x86-linux-musl",
+   "level": "verificado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "qemu-i386",
+   "format": "ELF x86",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -662,6 +882,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "nim",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "nim",
+   "plan": "nim-c",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "nimble",
    "target": "aarch64-android",
    "level": "verificado",
@@ -692,6 +923,28 @@
    "engine": "host",
    "format": "data",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "objc",
+   "target": "aarch64-android",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1; unable to find library -lobjc",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "octave",
+   "target": "aarch64-android",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing octave: pkg install octave",
    "date": "2026-12-25"
   },
   {
@@ -741,12 +994,12 @@
   {
    "fixture": "poetry",
    "target": "aarch64-android",
-   "level": "verificado",
+   "level": "alternativa",
    "adapter": "pip",
    "plan": "pip-wheel",
    "engine": "host",
    "format": "zip",
-   "reason": "",
+   "reason": "missing poetry: pip install poetry",
    "date": "2026-12-25"
   },
   {
@@ -755,6 +1008,17 @@
    "level": "verificado",
    "adapter": "powershell",
    "plan": "powershell-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "prolog",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "prolog",
+   "plan": "prolog-script",
    "engine": "host",
    "format": "data",
    "reason": "",
@@ -784,6 +1048,17 @@
   },
   {
    "fixture": "rust",
+   "target": "arm-android",
+   "level": "sin ruta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "no Android sysroot for arm-linux-androideabi: set NDK_SYSROOT",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
    "target": "riscv64-linux-musl",
    "level": "sin herramienta",
    "adapter": "",
@@ -802,6 +1077,28 @@
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
+   "target": "x86-android",
+   "level": "compilado",
+   "adapter": "rust",
+   "plan": "rustc",
+   "engine": "",
+   "format": "ELF x86",
+   "reason": "nothing here can execute x86-android programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
+   "target": "x86_64-android",
+   "level": "compilado",
+   "adapter": "rust",
+   "plan": "rustc",
+   "engine": "",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-android programs",
    "date": "2026-12-25"
   },
   {
@@ -882,6 +1179,28 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "sql",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "sql",
+   "plan": "sqlite-script",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "swift",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "swift",
+   "plan": "swiftc",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "swiftpm",
    "target": "aarch64-android",
    "level": "verificado",
@@ -922,6 +1241,28 @@
    "plan": "uv-wheel",
    "engine": "host",
    "format": "zip",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "verilog",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "verilog",
+   "plan": "iverilog",
+   "engine": "host",
+   "format": "script",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "wat",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "wat",
+   "plan": "wat2wasm",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -978,6 +1319,17 @@
    "engine": "qemu-arm",
    "format": "ELF arm",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "mips-linux-musl",
+   "level": "compilado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "",
+   "format": "ELF mips",
+   "reason": "nothing here can execute mips-linux-musl programs",
    "date": "2026-12-25"
   },
   {
@@ -1054,6 +1406,17 @@
    "plan": "zig-build",
    "engine": "host",
    "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zsh",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "zsh",
+   "plan": "zsh-script",
+   "engine": "host",
+   "format": "data",
    "reason": "",
    "date": "2026-12-25"
   }
