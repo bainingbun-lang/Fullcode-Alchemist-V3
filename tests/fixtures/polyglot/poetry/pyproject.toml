@@ -1,0 +1,14 @@
+[project]
+name = "fca-poetry"
+version = "1.0.0"
+requires-python = ">=3.10"
+
+[project.scripts]
+fca-poetry = "fca_poetry:main"
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"
+
+[tool.poetry]
+packages = [{ include = "fca_poetry", from = "src" }]

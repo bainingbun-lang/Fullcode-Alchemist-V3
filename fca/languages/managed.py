@@ -246,7 +246,7 @@ def elixir_escript(context: Context, unit: Unit) -> Plan:
   end
 end
 """)
-    return Plan("elixir-escript", (step(context.tool("mix"), "escript.build", cwd=str(project), env={"MIX_ENV": "prod"}),),
+    return Plan("elixir-escript", (step(context.tool("mix"), "escript.build", cwd=str(project), env={"MIX_ENV": "prod", "MIX_OS_CONCURRENCY_LOCK": "0"}),),
                 (str(artifact),), ("escript", "{artifact}"), portable=True)
 
 

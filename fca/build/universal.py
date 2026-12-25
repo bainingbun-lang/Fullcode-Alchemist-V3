@@ -196,6 +196,9 @@ def build_group(group: list[Unit], target: Target, source: Path, output: Path, t
                     attempts.append({**attempt, "status": "failed", "reason": reason, "diagnostics": diagnostics,
                                      "tail": text[-1500:]})
                     continue
+                for path in paths:
+                    if identify(path)["kind"] == "executable":
+                        path.chmod(path.stat().st_mode | 0o111)
                 status = "built"
                 record.write_text(json.dumps({"key": key, "artifacts": _describe(paths, output), "diagnostics": diagnostics}))
             result = {**base, "unit": unit.ident, "status": status, "adapter": adapter.name, "plan": plan.name,

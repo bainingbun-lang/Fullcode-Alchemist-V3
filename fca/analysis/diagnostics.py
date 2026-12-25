@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 _FILE = r"(?P<file>(?:[A-Za-z]:)?[^\s:()\"'][^:()\n\"']*?)"
-_SEVERITY = r"(?P<severity>fatal error|internal error|error|warning|ERROR|WARNING|Error|Warning|Fatal)"
+_SEVERITY = r"(?P<severity>fatal error|internal error|error|warning|ERROR|WARNING|Error|Warning|Fatal|SyntaxError|TypeError)"
 _PATTERNS = tuple((tool, re.compile(pattern, re.M)) for tool, pattern in (
     ("rustc", r"^(?P<severity>error|warning)(?:\[(?P<code>\w+)\])?: (?P<message>.+)\n(?:\s*\|?\n)*\s*--> (?P<file>.+?):(?P<line>\d+):(?P<column>\d+)"),
     ("scala", r"^-- (?:\[(?P<code>E\d+)\] )?(?P<message>[^:\n]*?)(?P<severity>Error|Warning): (?P<file>\S+?):(?P<line>\d+):(?P<column>\d+)"),

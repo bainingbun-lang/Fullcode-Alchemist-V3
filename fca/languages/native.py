@@ -54,10 +54,10 @@ def android_clang(context: Context) -> list[str]:
     target = context.target
     triple = {"arm": "arm-linux-androideabi", "x86": "i686-linux-android"}.get(target.arch, f"{target.arch}-linux-android")
     prefix = Path(os.environ.get("PREFIX", "/usr"))
-    roots = [Path(os.environ["NDK_SYSROOT"])] if os.environ.get("NDK_SYSROOT") else []
-    for root in roots:
-        if (root / "usr/lib" / triple).is_dir():
-            return [context.tool("clang"), f"--target={target.llvm}", f"--sysroot={root}"]
+    deps = Path(os.environ.get("FCA_DEPS", Path.home() / "fca-deps"))
+    root = Path(os.environ.get("NDK_SYSROOT", deps / "ndk/sysroot"))
+    if (root / "usr/lib" / triple).is_dir():
+        return [context.tool("clang"), f"--target={target.llvm}", f"--sysroot={root}"]
     multilib = prefix / triple / "lib"
     if (multilib / "libc.so").exists() or (multilib / "libc.a").exists():
         return [context.tool("clang"), f"--target={target.llvm}", f"-L{multilib}", f"-B{multilib}"]

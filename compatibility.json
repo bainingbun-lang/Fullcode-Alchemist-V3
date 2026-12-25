@@ -2,11 +2,44 @@
  "schema_version": 1,
  "results": [
   {
+   "fixture": "autotools",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "autotools",
+   "plan": "autotools",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "c",
    "target": "aarch64-android",
    "level": "verificado",
    "adapter": "c-family",
    "plan": "host-compiler",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cargo",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "cargo",
+   "plan": "cargo",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cmake",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "cmake",
+   "plan": "cmake",
    "engine": "host",
    "format": "ELF aarch64",
    "reason": "",
@@ -79,6 +112,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "gomod",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "go-module",
+   "plan": "go-module",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "java",
    "target": "aarch64-android",
    "level": "verificado",
@@ -101,6 +145,39 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "make",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "make",
+   "plan": "make",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "meson",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "meson",
+   "plan": "meson",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "ninja",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "ninja",
+   "plan": "ninja",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "scala",
    "target": "aarch64-android",
    "level": "verificado",
@@ -108,6 +185,17 @@
    "plan": "scala-jar",
    "engine": "host",
    "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "scons",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "scons",
+   "plan": "scons",
+   "engine": "host",
+   "format": "ELF aarch64",
    "reason": "",
    "date": "2026-12-25"
   }

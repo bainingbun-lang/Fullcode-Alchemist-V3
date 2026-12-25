@@ -1,0 +1,11 @@
+[project]
+name = "fca-uv"
+version = "1.0.0"
+requires-python = ">=3.10"
+
+[project.scripts]
+fca-uv = "fca_uv:main"
+
+[build-system]
+requires = ["uv_build>=0.7,<1"]
+build-backend = "uv_build"
