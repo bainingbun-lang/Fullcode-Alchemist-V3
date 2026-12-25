@@ -26,9 +26,10 @@ LANGUAGES = {
     "JavaScript": (".js", ".mjs", ".cjs", ".jsx"), "TypeScript": (".ts", ".mts", ".cts", ".tsx"),
     "Lua": (".lua",), "Luau": (".luau",), "Ruby": (".rb",), "PHP": (".php",), "Perl": (".pl", ".pm"),
     "Shell": (".sh", ".bash"), "PowerShell": (".ps1",), "Tcl": (".tcl",),
+    "COBOL": (".cob", ".cbl"), "Common Lisp": (".lisp", ".lsp"), "Scheme": (".scm",), "Janet": (".janet",),
 }
 LANGUAGE_OF = {suffix: name for name, suffixes in LANGUAGES.items() for suffix in suffixes}
-_BUILTIN = ("fca.languages.native", "fca.languages.managed", "fca.languages.scripting",
+_BUILTIN = ("fca.languages.native", "fca.languages.managed", "fca.languages.scripting", "fca.languages.classic",
             "fca.build.systems", "fca.deps.managers")
 
 

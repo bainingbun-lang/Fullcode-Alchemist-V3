@@ -79,6 +79,28 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "dotnetproj",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "dotnet",
+   "plan": "dotnet-publish",
+   "engine": "host",
+   "format": "CLR x86",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "dub",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "dub",
+   "plan": "dub",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "elixir",
    "target": "aarch64-android",
    "level": "fallo",
@@ -130,6 +152,17 @@
    "plan": "java-jar",
    "engine": "host",
    "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "just",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "just",
+   "plan": "just",
+   "engine": "host",
+   "format": "ELF aarch64",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -194,6 +227,17 @@
    "level": "verificado",
    "adapter": "scons",
    "plan": "scons",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zigbuild",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "zig-build",
+   "plan": "zig-build",
    "engine": "host",
    "format": "ELF aarch64",
    "reason": "",

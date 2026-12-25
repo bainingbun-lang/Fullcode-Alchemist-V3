@@ -84,8 +84,11 @@ def run_universal(args) -> int:
             print(f"{item.kind:<13}{item.name:<14}{', '.join(item.languages)[:70]}")
         return 0
     if args.command == "ecosystems":
-        with tempfile.TemporaryDirectory(prefix="fca-detect-") as temp:
-            groups = detect(import_project(args.source, Path(temp) / "project", None))
+        if args.source.is_dir():
+            groups = detect(args.source)
+        else:
+            with tempfile.TemporaryDirectory(prefix="fca-detect-") as temp:
+                groups = detect(import_project(args.source, Path(temp) / "project", None))
         print(json.dumps([[asdict(unit) for unit in group] for group in groups], indent=2, ensure_ascii=False))
         return 0
     report = build(args.source, args.output, args.target or ["host"], trust=args.trust, online=args.online, jobs=args.jobs,
