@@ -58,6 +58,17 @@
   },
   {
    "fixture": "c",
+   "target": "powerpc64le-linux-musl",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "",
+   "format": "ELF powerpc64le",
+   "reason": "nothing here can execute powerpc64le-linux-musl programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "c-family",
