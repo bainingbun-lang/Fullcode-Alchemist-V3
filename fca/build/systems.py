@@ -108,7 +108,13 @@ def cmake_host(context: Context, unit: Unit) -> Plan:
     return _cmake("cmake", context)
 
 
-def cmake_cross(context: Context, unit: Unit) -> Plan:
+def cmake_cross_dynamic(context: Context, unit: Unit) -> Plan:
+    if not _static(context):
+        raise Unsupported("the static plan already links dynamically here")
+    return cmake_cross(context, unit, static=False)
+
+
+def cmake_cross(context: Context, unit: Unit, static: bool = True) -> Plan:
     wrappers = cross_wrappers(context)
     target = context.target
     lines = [f"set(CMAKE_SYSTEM_NAME {_CMAKE_SYSTEM.get(target.os, 'Generic')})", f"set(CMAKE_SYSTEM_PROCESSOR {target.arch})",
@@ -117,7 +123,7 @@ def cmake_cross(context: Context, unit: Unit) -> Plan:
              f'set(CMAKE_FIND_ROOT_PATH "{context.out}/sysroot")', "set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)",
              "set(CMAKE_LINK_DEPENDS_USE_LINKER FALSE)",
              *(f"set(CMAKE_FIND_ROOT_PATH_MODE_{name} ONLY)" for name in ("LIBRARY", "INCLUDE", "PACKAGE"))]
-    if _static(context):
+    if static and _static(context):
         lines.append('set(CMAKE_EXE_LINKER_FLAGS_INIT "-static")')
     if target.os == "windows":
         lines.append(f'set(CMAKE_RC_COMPILER "{context.tool("x86_64-w64-mingw32-windres", "llvm-windres")}")')
@@ -125,7 +131,7 @@ def cmake_cross(context: Context, unit: Unit) -> Plan:
         lines += [f'set(CMAKE_INSTALL_NAME_TOOL "{context.tool("llvm-install-name-tool")}" CACHE FILEPATH "")',
                   'set(CMAKE_OSX_SYSROOT "" CACHE PATH "")']
     toolchain = _write(context.out / "toolchain.cmake", "\n".join(lines) + "\n")
-    return _cmake("cmake-cross", context, f"-DCMAKE_TOOLCHAIN_FILE={toolchain}")
+    return _cmake("cmake-cross" if static else "cmake-cross-dynamic", context, f"-DCMAKE_TOOLCHAIN_FILE={toolchain}")
 
 
 def make_host(context: Context, unit: Unit) -> Plan:
@@ -438,7 +444,7 @@ _system("dotnet", ("C#", "F#", "Visual Basic"), ("*.sln", "*.slnx", "*.csproj", 
 _system("gradle", ("Java", "Kotlin", "Groovy", "Scala"), ("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"),
         90, gradle)
 _system("maven", ("Java", "Kotlin", "Groovy", "Scala"), ("pom.xml",), 85, maven)
-_system("cmake", _NATIVE, ("CMakeLists.txt",), 80, cmake_host, cmake_cross)
+_system("cmake", _NATIVE, ("CMakeLists.txt",), 80, cmake_host, cmake_cross, cmake_cross_dynamic)
 _system("meson", (*_NATIVE, "Rust", "D"), ("meson.build",), 75, meson_host, meson_cross)
 _system("autotools", _NATIVE, ("configure", "configure.ac", "configure.in"), 70, autotools_host, autotools_cross)
 _system("bazel", (*_NATIVE, "Java", "Go", "Rust"), ("MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"), 60, bazel)

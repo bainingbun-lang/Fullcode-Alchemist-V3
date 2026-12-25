@@ -57,6 +57,39 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "bare",
+   "target": "avr-freestanding",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "freestanding-objects",
+   "engine": "",
+   "format": "archive",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "bare",
+   "target": "riscv32-freestanding",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "freestanding-objects",
+   "engine": "",
+   "format": "archive",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "bare",
+   "target": "thumb-freestanding-eabi",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "freestanding-objects",
+   "engine": "",
+   "format": "archive",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "bun",
    "target": "aarch64-android",
    "level": "alternativa",
@@ -113,17 +146,6 @@
   },
   {
    "fixture": "c",
-   "target": "avr-freestanding",
-   "level": "fallo",
-   "adapter": "",
-   "plan": "",
-   "engine": "",
-   "format": "",
-   "reason": "exit code 1; Unversioned target triples are not supported!; 'asm/types.h' file not found",
-   "date": "2026-12-25"
-  },
-  {
-   "fixture": "c",
    "target": "mips-linux-musl",
    "level": "compilado",
    "adapter": "c-family",
@@ -146,17 +168,6 @@
   },
   {
    "fixture": "c",
-   "target": "riscv32-freestanding",
-   "level": "fallo",
-   "adapter": "",
-   "plan": "",
-   "engine": "",
-   "format": "",
-   "reason": "exit code 1; 'stdio.h' file not found",
-   "date": "2026-12-25"
-  },
-  {
-   "fixture": "c",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "c-family",
@@ -164,17 +175,6 @@
    "engine": "qemu-riscv64",
    "format": "ELF riscv64",
    "reason": "",
-   "date": "2026-12-25"
-  },
-  {
-   "fixture": "c",
-   "target": "thumb-freestanding-eabi",
-   "level": "fallo",
-   "adapter": "",
-   "plan": "",
-   "engine": "",
-   "format": "",
-   "reason": "exit code 1; 'stdio.h' file not found",
    "date": "2026-12-25"
   },
   {
@@ -208,6 +208,17 @@
    "engine": "",
    "format": "ELF x86",
    "reason": "nothing here can execute x86-android programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "x86-linux-musl",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "qemu-i386",
+   "format": "ELF x86",
+   "reason": "",
    "date": "2026-12-25"
   },
   {
