@@ -586,6 +586,17 @@
   },
   {
    "fixture": "go",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
    "target": "aarch64-macos",
    "level": "compilado",
    "adapter": "go",
@@ -598,12 +609,12 @@
   {
    "fixture": "go",
    "target": "arm-android",
-   "level": "fallo",
+   "level": "sin ruta",
    "adapter": "",
    "plan": "",
    "engine": "",
    "format": "",
-   "reason": "exit code 1",
+   "reason": "no Android sysroot for arm-linux-androideabi: set NDK_SYSROOT",
    "date": "2026-12-25"
   },
   {
@@ -675,12 +686,12 @@
   {
    "fixture": "go",
    "target": "x86_64-android",
-   "level": "fallo",
-   "adapter": "",
-   "plan": "",
+   "level": "compilado",
+   "adapter": "go",
+   "plan": "go-build",
    "engine": "",
-   "format": "",
-   "reason": "exit code 1",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-android programs",
    "date": "2026-12-25"
   },
   {
@@ -1076,6 +1087,17 @@
    "plan": "ruby-directory",
    "engine": "host",
    "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "rust",
+   "plan": "rustc",
+   "engine": "host",
+   "format": "ELF aarch64",
    "reason": "",
    "date": "2026-12-25"
   },

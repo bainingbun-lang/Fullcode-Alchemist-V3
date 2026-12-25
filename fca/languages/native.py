@@ -60,7 +60,8 @@ def android_clang(context: Context) -> list[str]:
         return [context.tool("clang"), f"--target={target.llvm}", f"--sysroot={root}"]
     multilib = prefix / triple / "lib"
     if (multilib / "libc.so").exists() or (multilib / "libc.a").exists():
-        return [context.tool("clang"), f"--target={target.llvm}", f"-L{multilib}", f"-B{multilib}"]
+        return [context.tool("clang"), f"--target={target.llvm}", f"-L{multilib}", f"-B{multilib}",
+                "-Wno-unused-command-line-argument"]
     raise Unsupported(f"no Android sysroot for {triple}: set NDK_SYSROOT")
 
 
@@ -176,6 +177,8 @@ def go_build(context: Context, unit: Unit) -> Plan:
     if env is None:
         raise Unsupported(f"Go has no port for {context.target}")
     _need_entry(unit)
+    if context.target.os == "android" and not context.target.is_host:
+        env = {**env, "CGO_ENABLED": "1", "CC": " ".join(android_clang(context))}
     files = [unit.entry, *(name for name in unit.files if "/" not in name and not name.endswith("_test.go"))]
     return _plan("go-build", context, unit, step(context.tool("go"), "build", "-trimpath", "-o", _program(context, unit), *files,
                                                   env={**env, "GO111MODULE": "off", "GOTOOLCHAIN": "local"}))
