@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(fca_cmake C)
+add_library(sum STATIC src/sum.c)
+add_executable(fca_cmake src/main.c)
+target_link_libraries(fca_cmake PRIVATE sum)

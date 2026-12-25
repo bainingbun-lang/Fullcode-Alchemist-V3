@@ -1,0 +1,9 @@
+rule cc
+  command = cc -O2 -c $in -o $out
+rule link
+  command = cc $in -o $out
+
+build main.o: cc main.c
+build sum.o: cc sum.c
+build fca_ninja: link main.o sum.o
+default fca_ninja

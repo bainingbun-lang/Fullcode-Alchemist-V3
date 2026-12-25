@@ -1,0 +1,115 @@
+{
+ "schema_version": 1,
+ "results": [
+  {
+   "fixture": "c",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "host-compiler",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cpp",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "host-compiler",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "csharp",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "csharp",
+   "plan": "dotnet-portable",
+   "engine": "host",
+   "format": "CLR x86",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "dart",
+   "target": "aarch64-android",
+   "level": "fallo",
+   "adapter": "dart",
+   "plan": "dart-exe",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "[Errno 13] Permission denied: '/tmp/m/dart/out/aarch64-android/dart__main.dart/dart_exe/main'",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "elixir",
+   "target": "aarch64-android",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "erlang",
+   "target": "aarch64-android",
+   "level": "fallo",
+   "adapter": "erlang",
+   "plan": "erlang-escript",
+   "engine": "host",
+   "format": "script",
+   "reason": " arguments\n  in call from escript:run/2 (escript.erl:908)\n  in call from escript:start/1 (escript.erl:422)\n  in call from init:start_it/1 \n  in call from init:start_em/1 \n  in call from init:do_boot/3",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "fsharp",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "fsharp",
+   "plan": "dotnet-portable",
+   "engine": "host",
+   "format": "CLR x86",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "java",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "java",
+   "plan": "java-jar",
+   "engine": "host",
+   "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "kotlin",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "kotlin",
+   "plan": "kotlin-jar",
+   "engine": "host",
+   "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "scala",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "scala",
+   "plan": "scala-jar",
+   "engine": "host",
+   "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+Program("fca_scons", ["main.c", "sum.c"])

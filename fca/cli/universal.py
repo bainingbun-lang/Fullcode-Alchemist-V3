@@ -8,10 +8,11 @@ from pathlib import Path
 from fca.analysis.importer import import_project
 from fca.build.universal import build
 from fca.languages.registry import ADAPTERS, detect, load_adapters
+from fca.verify.matrix import run_matrix
 from fca.platform.targets import KNOWN, Target, host
 from fca.platform.tools import inventory
 
-COMMANDS = ("build", "ecosystems", "toolchains", "targets", "adapters")
+COMMANDS = ("build", "ecosystems", "toolchains", "targets", "adapters", "matrix")
 
 
 def add_universal(commands) -> None:
@@ -31,6 +32,14 @@ def add_universal(commands) -> None:
     look.add_argument("source", type=Path)
     tools = commands.add_parser("toolchains", help="list compilers, runtimes and build tools and how to install the missing ones")
     tools.add_argument("--json", action="store_true")
+    grid = commands.add_parser("matrix", help="build and run the fixtures, and record what really works")
+    grid.add_argument("names", nargs="*", help="fixtures (default: all)")
+    grid.add_argument("--fixtures", type=Path, default=Path("tests/fixtures/polyglot"))
+    grid.add_argument("--output", type=Path, required=True)
+    grid.add_argument("--record", type=Path, default=Path("compatibility.json"))
+    grid.add_argument("--target", action="append", default=[])
+    grid.add_argument("--online", action="store_true")
+    grid.add_argument("--timeout", type=int, default=240)
     commands.add_parser("targets", help="list known targets")
     commands.add_parser("adapters", help="list registered adapters, plugins included")
 
@@ -58,6 +67,11 @@ def run_universal(args) -> int:
         for row in rows:
             print(f"{'yes' if row['available'] else 'no':<4}{row['tool']:<12}{row['version'] or row['install']}")
         return 0
+    if args.command == "matrix":
+        names = args.names or sorted(path.name for path in args.fixtures.iterdir() if path.is_dir())
+        pairs = [(name, target) for target in args.target or ["host"] for name in names]
+        rows = run_matrix(args.fixtures, args.output, args.record, pairs, online=args.online, timeout=args.timeout)
+        return 2 if any(row["level"] == "fallo" for row in rows) else 0
     if args.command == "targets":
         print(f"host: {host()}")
         for name in KNOWN:

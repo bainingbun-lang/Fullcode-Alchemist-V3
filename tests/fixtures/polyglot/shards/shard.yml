@@ -1,0 +1,5 @@
+name: fca_shards
+version: 0.1.0
+targets:
+  fca_shards:
+    main: src/fca_shards.cr

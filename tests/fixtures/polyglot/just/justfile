@@ -1,0 +1,4 @@
+default: build
+
+build:
+    cc -O2 main.c sum.c -o fca_just

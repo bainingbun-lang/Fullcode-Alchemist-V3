@@ -201,7 +201,8 @@ def build_group(group: list[Unit], target: Target, source: Path, output: Path, t
             result = {**base, "unit": unit.ident, "status": status, "adapter": adapter.name, "plan": plan.name,
                       "seconds": round(time.monotonic() - started, 1), "artifacts": _describe(paths, output),
                       "diagnostics": diagnostics, "attempts": attempts}
-            if run and plan.run:
+            library = plan.run[:1] == ("{artifact}",) and paths[0].parent.name == "lib"
+            if run and plan.run and not library:
                 result["run"] = _run_plan(plan, context, output, target, paths)
             return result
     states = {item["status"] for item in attempts}
