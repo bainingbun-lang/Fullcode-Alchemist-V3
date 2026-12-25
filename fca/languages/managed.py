@@ -5,7 +5,7 @@ import re
 from pathlib import Path, PurePosixPath
 from xml.sax.saxutils import quoteattr
 
-from fca.languages.registry import Adapter, Context, Plan, Unit, Unsupported, register, step
+from fca.languages.registry import Adapter, Context, Plan, Unavailable, Unit, Unsupported, register, step
 
 _DOTNET_ENV = {"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_SKIP_FIRST_TIME_EXPERIENCE": "1",
                "DOTNET_GENERATE_ASPNET_CERTIFICATE": "false"}
@@ -163,8 +163,103 @@ def mono(context: Context, unit: Unit) -> Plan:
                 ("mono", "{artifact}"), portable=True)
 
 
+def scala_jar(context: Context, unit: Unit) -> Plan:
+    entry = _entry(unit, ".scala")
+    compiler = context.tool("scalac")
+    context.tool("java")
+    home = Path(compiler).resolve().parent.parent
+    libraries = sorted(home.glob("maven2/org/scala-lang/scala*-library*/*/scala*-library*.jar")) or sorted(home.glob("lib/scala*-library*.jar"))
+    if not libraries:
+        raise Unavailable("scala-library")
+    text = context.read(entry)
+    match = (re.search(r"@main\s+def\s+(\w+)", text)
+             or re.search(r"\bobject\s+(\w+)(?:\s+extends\s+App\b|[\s\S]*?\bdef\s+main\s*\()", text))
+    if not match:
+        raise Unsupported(f"no main in {entry}")
+    package = _package(context, entry)
+    main = f"{package}.{match[1]}" if package else match[1]
+    artifact = context.out / f"{unit.name}.jar"
+    return Plan("scala-jar", (step(compiler, "-d", artifact, *_package_files(context, unit, ".scala")),), (str(artifact),),
+                ("java", "-cp", os.pathsep.join(["{artifact}", *map(str, libraries)]), main), portable=True)
+
+
+def dart_exe(context: Context, unit: Unit) -> Plan:
+    target = context.target
+    entry = _entry(unit, ".dart")
+    cross = []
+    if not target.is_host:
+        arch = {"x86_64": "x64", "aarch64": "arm64", "arm": "arm", "riscv64": "riscv64"}.get(target.arch)
+        if target.os != "linux" or not arch or target.abi.startswith("musl"):
+            raise Unsupported(f"dart compile exe has no route to {target}")
+        if not context.online:
+            raise Unsupported("dart downloads the target runtime; pass --online")
+        cross = ["--target-os", "linux", "--target-arch", arch]
+    artifact = context.out / (unit.name + target.executable_suffix)
+    return Plan("dart-exe", (step(context.tool("dart"), "compile", "exe", *cross, entry, "-o", artifact),),
+                (str(artifact),), ("{artifact}",))
+
+
+def dart_js(context: Context, unit: Unit) -> Plan:
+    entry = _entry(unit, ".dart")
+    if re.search(r"import\s+['\"]dart:(?:io|ffi|isolate|mirrors)['\"]", context.read(entry)):
+        raise Unsupported("dart:io, dart:ffi, dart:isolate and dart:mirrors do not exist in JavaScript")
+    artifact = context.out / f"{unit.name}.js"
+    loader = "globalThis.self=globalThis;require(process.argv[1])"
+    return Plan("dart-js", (step(context.tool("dart"), "compile", "js", "--no-source-maps", entry, "-o", artifact),),
+                (str(artifact),), ("node", "-e", loader, "{artifact}"), portable=True)
+
+
+def erlang_escript(context: Context, unit: Unit) -> Plan:
+    entry = _entry(unit, ".erl")
+    if not re.search(r"^main\s*\(\s*[\w\[]", context.read(entry), re.M):
+        raise Unsupported(f"{entry} needs main/1")
+    context.tool("escript")
+    beams = context.out / "ebin"
+    beams.mkdir(parents=True, exist_ok=True)
+    artifact = context.out / unit.name
+    pack = ("[Out, Dir, Main] = init:get_plain_arguments(), "
+            "Files = [begin {ok, B} = file:read_file(F), {filename:basename(F), B} end"
+            " || F <- filelib:wildcard(filename:join(Dir, \"*.beam\"))], "
+            "ok = escript:create(Out, [shebang, {emu_args, \"-escript main \" ++ Main}, {archive, Files, []}]), "
+            "ok = file:change_mode(Out, 8#755), halt().")
+    return Plan("erlang-escript", (step(context.tool("erlc"), "-o", beams, entry, *(name for name in unit.files if name.endswith(".erl"))),
+                                   step(context.tool("erl"), "-noshell", "-eval", pack, "-extra", artifact, beams, PurePosixPath(entry).stem)),
+                (str(artifact),), ("escript", "{artifact}"), portable=True)
+
+
+def elixir_escript(context: Context, unit: Unit) -> Plan:
+    entry = _entry(unit, ".ex")
+    match = re.search(r"^\s*defmodule\s+([\w.]+)", context.read(entry), re.M)
+    if not match:
+        raise Unsupported(f"no module in {entry}")
+    context.tool("escript")
+    project = context.out / "project"
+    project.mkdir(parents=True, exist_ok=True)
+    artifact = context.out / unit.name
+    paths = ", ".join(_elixir_string(str(context.work / name)) for name in (entry, *unit.files) if name.endswith(".ex"))
+    (project / "mix.exs").write_text(f"""defmodule Fca.MixProject do
+  use Mix.Project
+
+  def project do
+    [app: :fca_app, version: "0.1.0", elixirc_paths: [{paths}],
+     escript: [main_module: {match[1]}, path: {_elixir_string(str(artifact))}]]
+  end
+end
+""")
+    return Plan("elixir-escript", (step(context.tool("mix"), "escript.build", cwd=str(project), env={"MIX_ENV": "prod"}),),
+                (str(artifact),), ("escript", "{artifact}"), portable=True)
+
+
+def _elixir_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("#{", "\\#{") + '"'
+
+
 register(Adapter("java", "language", ("Java",), (java_jar, android_dex), main=r"\bstatic\s+(?:final\s+)?void\s+main\s*\("))
 register(Adapter("kotlin", "language", ("Kotlin",), (kotlin_jar,), main=r"^\s*(?:suspend\s+)?fun\s+main\s*\("))
 register(Adapter("csharp", "language", ("C#",), (dotnet_self_contained, dotnet_portable, mono),
                  main=r"\bstatic\s+(?:async\s+)?(?:void|int|(?:[\w.]+\.)?Task(?:<int>)?)\s+Main\s*\("))
 register(Adapter("fsharp", "language", ("F#",), (dotnet_self_contained, dotnet_portable), main=r"\[<\s*EntryPoint\s*>\]"))
+register(Adapter("scala", "language", ("Scala",), (scala_jar,), main=r"@main\s+def\b|\bextends\s+App\b|\bdef\s+main\s*\("))
+register(Adapter("dart", "language", ("Dart",), (dart_exe, dart_js), main=r"^\s*(?:void\s+|Future<\w+>\s+)?main\s*\("))
+register(Adapter("erlang", "language", ("Erlang",), (erlang_escript,), main=r"^main\s*\("))
+register(Adapter("elixir", "language", ("Elixir",), (elixir_escript,), main=r"^\s*def\s+main\b"))

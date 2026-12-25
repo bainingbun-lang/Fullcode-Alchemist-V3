@@ -54,10 +54,23 @@ def sync(source: Path, work: Path, tree: Tree) -> str:
     return digest.hexdigest()
 
 
+def _wait_for_memory(limit: int = 60) -> None:
+    needed = int(os.environ.get("FCA_MIN_FREE_MB", "1200")) * 1024
+    for _ in range(limit):
+        try:
+            available = int(Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()[0])
+        except (OSError, IndexError):
+            return
+        if available >= needed:
+            return
+        time.sleep(1)
+
+
 def _execute(plan: Plan, context: Context, log, timeout: int) -> tuple[int, str]:
     output = ""
     for item in plan.steps:
         env = {**os.environ, "CI": "1", "NO_COLOR": "1", **{key: str(value) for key, value in item.env.items()}}
+        _wait_for_memory()
         cwd = context.work / item.cwd
         cwd.mkdir(parents=True, exist_ok=True)
         log.write(f"$ {' '.join(item.argv)}\n")
