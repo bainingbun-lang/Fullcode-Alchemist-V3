@@ -36,6 +36,17 @@
   },
   {
    "fixture": "c",
+   "target": "aarch64-macos",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "",
+   "format": "Mach-O aarch64",
+   "reason": "nothing here can execute aarch64-macos programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "c-family",
@@ -58,6 +69,17 @@
   },
   {
    "fixture": "c",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
    "target": "x86_64-linux-musl",
    "level": "verificado",
    "adapter": "c-family",
@@ -65,6 +87,17 @@
    "engine": "qemu-x86_64",
    "format": "ELF x86_64",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "x86_64-windows-gnu",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "",
+   "format": "PE x86_64",
+   "reason": "nothing here can execute x86_64-windows-gnu programs",
    "date": "2026-12-25"
   },
   {
@@ -80,6 +113,28 @@
   },
   {
    "fixture": "cargo",
+   "target": "riscv64-linux-musl",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing rust-std for riscv64gc-unknown-linux-musl: no known package here",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cargo",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "cargo",
+   "plan": "cargo",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cargo",
    "target": "x86_64-linux-musl",
    "level": "sin herramienta",
    "adapter": "",
@@ -87,6 +142,17 @@
    "engine": "",
    "format": "",
    "reason": "missing rust-std for x86_64-unknown-linux-musl: no known package here",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cargo",
+   "target": "x86_64-windows-gnu",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing rust-std for x86_64-pc-windows-gnu: no known package here",
    "date": "2026-12-25"
   },
   {
@@ -102,6 +168,28 @@
   },
   {
    "fixture": "cmake",
+   "target": "riscv64-linux-musl",
+   "level": "verificado",
+   "adapter": "cmake",
+   "plan": "cmake-cross",
+   "engine": "qemu-riscv64",
+   "format": "ELF riscv64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cmake",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "cmake",
+   "plan": "cmake-cross",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cmake",
    "target": "x86_64-linux-musl",
    "level": "verificado",
    "adapter": "cmake",
@@ -109,6 +197,17 @@
    "engine": "qemu-x86_64",
    "format": "ELF x86_64",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cmake",
+   "target": "x86_64-windows-gnu",
+   "level": "compilado",
+   "adapter": "cmake",
+   "plan": "cmake-cross",
+   "engine": "",
+   "format": "PE x86_64",
+   "reason": "nothing here can execute x86_64-windows-gnu programs",
    "date": "2026-12-25"
   },
   {
@@ -201,12 +300,34 @@
   },
   {
    "fixture": "go",
+   "target": "aarch64-macos",
+   "level": "compilado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "",
+   "format": "Mach-O aarch64",
+   "reason": "nothing here can execute aarch64-macos programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "go",
    "plan": "go-build",
    "engine": "qemu-riscv64",
    "format": "ELF riscv64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -222,6 +343,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "go",
+   "target": "x86_64-windows-gnu",
+   "level": "compilado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "",
+   "format": "PE x86_64",
+   "reason": "nothing here can execute x86_64-windows-gnu programs",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "gomod",
    "target": "aarch64-android",
    "level": "verificado",
@@ -234,6 +366,28 @@
   },
   {
    "fixture": "gomod",
+   "target": "riscv64-linux-musl",
+   "level": "verificado",
+   "adapter": "go-module",
+   "plan": "go-module",
+   "engine": "qemu-riscv64",
+   "format": "ELF riscv64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "gomod",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "go-module",
+   "plan": "go-module",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "gomod",
    "target": "x86_64-linux-musl",
    "level": "verificado",
    "adapter": "go-module",
@@ -241,6 +395,17 @@
    "engine": "qemu-x86_64",
    "format": "ELF x86_64",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "gomod",
+   "target": "x86_64-windows-gnu",
+   "level": "compilado",
+   "adapter": "go-module",
+   "plan": "go-module",
+   "engine": "",
+   "format": "PE x86_64",
+   "reason": "nothing here can execute x86_64-windows-gnu programs",
    "date": "2026-12-25"
   },
   {
@@ -389,11 +554,11 @@
   {
    "fixture": "pip",
    "target": "aarch64-android",
-   "level": "compilado",
+   "level": "verificado",
    "adapter": "pip",
-   "plan": "pip-requirements",
-   "engine": "",
-   "format": "data",
+   "plan": "pip-wheel",
+   "engine": "host",
+   "format": "zip",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -405,6 +570,17 @@
    "plan": "pnpm-package",
    "engine": "host",
    "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "poetry",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "pip",
+   "plan": "pip-wheel",
+   "engine": "host",
+   "format": "zip",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -443,6 +619,28 @@
   },
   {
    "fixture": "rust",
+   "target": "riscv64-linux-musl",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing rust-std for riscv64gc-unknown-linux-musl: no known package here",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "rust",
+   "plan": "rustc",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
    "target": "x86_64-linux-musl",
    "level": "sin herramienta",
    "adapter": "",
@@ -450,6 +648,17 @@
    "engine": "",
    "format": "",
    "reason": "missing rust-std for x86_64-unknown-linux-musl: no known package here",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
+   "target": "x86_64-windows-gnu",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing rust-std for x86_64-pc-windows-gnu: no known package here",
    "date": "2026-12-25"
   },
   {
@@ -523,7 +732,7 @@
    "target": "aarch64-android",
    "level": "verificado",
    "adapter": "typescript",
-   "plan": "typescript-node-unchecked",
+   "plan": "typescript-tsc",
    "engine": "host",
    "format": "data",
    "reason": "",
@@ -575,6 +784,28 @@
   },
   {
    "fixture": "zig",
+   "target": "riscv64-linux-musl",
+   "level": "verificado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "qemu-riscv64",
+   "format": "ELF riscv64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "wasm32-wasi",
+   "level": "verificado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "wasmtime",
+   "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
    "target": "x86_64-linux-musl",
    "level": "verificado",
    "adapter": "zig",
@@ -582,6 +813,17 @@
    "engine": "qemu-x86_64",
    "format": "ELF x86_64",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "x86_64-windows-gnu",
+   "level": "compilado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "",
+   "format": "PE x86_64",
+   "reason": "nothing here can execute x86_64-windows-gnu programs",
    "date": "2026-12-25"
   },
   {

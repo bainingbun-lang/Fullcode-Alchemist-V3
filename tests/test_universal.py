@@ -1,6 +1,9 @@
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -131,10 +134,42 @@ class Builds(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.assertIn("instead of s390x-linux-musl", result["attempts"][0]["reason"])
 
+    def test_links_that_leave_the_project_are_skipped_and_reported(self):
+        def works(context, unit):
+            return Plan("works", (step("cp", "fake.cfg", context.out / "result"),), (str(context.out / "result"),))
+
+        source, output = self.fake(works)
+        project(self.root, {"secret": "x"})
+        (source / "link").symlink_to(self.root / "secret")
+        report = build(source, output)
+        self.assertEqual((report["skipped_links"], report["results"][0]["status"]), (["link"], "built"))
+        self.assertFalse((output / "work" / str(host()) / "link").exists())
+
     def test_output_inside_the_source_is_rejected(self):
         source, _ = self.fake()
         with self.assertRaises(ValueError):
             build(source, source / "out")
+
+
+class Cancel(unittest.TestCase):
+    def test_stopping_fca_stops_the_build(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = project(temp, {"src/Makefile": "all:\n\tsleep 61.7\n"})
+            process = subprocess.Popen([sys.executable, "-m", "fca", "build", str(root / "src"), "--output", str(root / "out"),
+                                        "--trust"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            def sleeping():
+                listing = subprocess.run(["ps", "-eo", "args"], text=True, capture_output=True).stdout
+                return any(line.strip() == "sleep 61.7" for line in listing.splitlines())
+
+            deadline = time.monotonic() + 90
+            while not sleeping() and time.monotonic() < deadline and process.poll() is None:
+                time.sleep(0.2)
+            self.assertTrue(sleeping())
+            process.terminate()
+            process.wait(20)
+            time.sleep(0.3)
+            self.assertFalse(sleeping())
 
 
 class Shebang(unittest.TestCase):

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import signal
+import sys
 import tempfile
 from dataclasses import asdict
 from pathlib import Path
@@ -59,6 +61,7 @@ def _print_result(item: dict) -> None:
 
 
 def run_universal(args) -> int:
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     if args.command == "toolchains":
         rows = inventory()
         if args.json:

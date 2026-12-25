@@ -149,14 +149,20 @@ class Tree:
     def __init__(self, root: Path):
         self.root = Path(root)
         self.files: list[str] = []
+        self.skipped: list[str] = []
+        inside = self.root.resolve()
         for base, dirs, names in os.walk(self.root):
             dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS and not os.path.islink(os.path.join(base, name)))
             relative = Path(base).relative_to(self.root).as_posix()
-            self.files += [name if relative == "." else f"{relative}/{name}" for name in sorted(names)]
+            for name in sorted(names):
+                path = Path(base, name)
+                known = name if relative == "." else f"{relative}/{name}"
+                escapes = path.is_symlink() and not path.resolve().is_relative_to(inside)
+                (self.skipped if escapes else self.files).append(known)
 
     def text(self, name: str, limit: int = 1 << 20) -> str:
         path = self.root / name
-        if not path.is_file() or path.is_symlink() and not path.resolve().is_relative_to(self.root.resolve()):
+        if not path.is_file():
             return ""
         with path.open("rb") as stream:
             return stream.read(limit).decode("utf-8", "replace")

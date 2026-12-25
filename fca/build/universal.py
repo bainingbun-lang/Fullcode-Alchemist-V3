@@ -37,8 +37,6 @@ def sync(source: Path, work: Path, tree: Tree) -> str:
         path, target = source / name, work / name
         if not path.is_file():
             continue
-        if path.is_symlink() and not path.resolve().is_relative_to(source.resolve()):
-            raise ValueError(f"symlink leaves the project: {name}")
         info = path.stat()
         stamp = [info.st_size, info.st_mtime_ns]
         known = before.get(name)
@@ -83,6 +81,9 @@ def _execute(plan: Plan, context: Context, log, timeout: int) -> tuple[int, str]
                 os.killpg(process.pid, signal.SIGKILL)
                 process.wait()
                 code = 124
+            except BaseException:
+                os.killpg(process.pid, signal.SIGKILL)
+                raise
             captured.seek(0)
             text = captured.read()
         log.write(text)
@@ -233,6 +234,6 @@ def build(source: Path, output: Path, targets=("host",), *, trust=False, online=
             for group in groups:
                 results.append(build_group(group, Target.parse(name), source, output, tree, trust=trust, online=online,
                                            jobs=jobs, run=run, timeout=timeout, plan_filter=plan))
-    report = {"schema_version": SCHEMA, "source": str(source), "results": results}
+    report = {"schema_version": SCHEMA, "source": str(source), "skipped_links": tree.skipped, "results": results}
     (output / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
     return report
