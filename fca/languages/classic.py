@@ -56,8 +56,8 @@ def groovy(context: Context, unit: Unit) -> Plan:
                 (str(artifact),), (context.tool("groovy"), "-cp", "{artifact}", "-e", f"{main}.main()"), portable=True)
 
 
-register(Adapter("groovy", "language", ("Groovy",), (groovy,), main=r"\bstatic\s+(?:void|def)\s+main\s*\("))
+register(Adapter("groovy", "language", ("Groovy",), (groovy,), main=r"\bstatic\s+(?:void|def)\s+main\s*\(", runs_project_code=True))
 register(Adapter("cobol", "language", ("COBOL",), (cobc,), main=r"^\s*(?i:stop\s+run)"))
-register(Adapter("common-lisp", "language", ("Common Lisp",), (sbcl,), main=r"^\(defun\s+main\b"))
-register(Adapter("scheme", "language", ("Scheme",), (guile,), main=r"^\(define\s+\(main\b"))
-register(Adapter("janet", "language", ("Janet",), (janet,), main=r"^\(defn\s+main\b"))
+register(Adapter("common-lisp", "language", ("Common Lisp",), (sbcl,), main=r"^\(defun\s+main\b", runs_project_code=True))
+register(Adapter("scheme", "language", ("Scheme",), (guile,), main=r"^\(define\s+\(main\b", runs_project_code=True))
+register(Adapter("janet", "language", ("Janet",), (janet,), main=r"^\(defn\s+main\b", runs_project_code=True))

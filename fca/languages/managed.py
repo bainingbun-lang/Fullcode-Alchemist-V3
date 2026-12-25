@@ -262,4 +262,4 @@ register(Adapter("fsharp", "language", ("F#",), (dotnet_self_contained, dotnet_p
 register(Adapter("scala", "language", ("Scala",), (scala_jar,), main=r"@main\s+def\b|\bextends\s+App\b|\bdef\s+main\s*\("))
 register(Adapter("dart", "language", ("Dart",), (dart_exe, dart_js), main=r"^\s*(?:void\s+|Future<\w+>\s+)?main\s*\("))
 register(Adapter("erlang", "language", ("Erlang",), (erlang_escript,), main=r"^main\s*\("))
-register(Adapter("elixir", "language", ("Elixir",), (elixir_escript,), main=r"^\s*def\s+main\b"))
+register(Adapter("elixir", "language", ("Elixir",), (elixir_escript,), main=r"^\s*def\s+main\b", runs_project_code=True))

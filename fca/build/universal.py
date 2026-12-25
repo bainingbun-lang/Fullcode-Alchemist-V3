@@ -42,7 +42,10 @@ def sync(source: Path, work: Path, tree: Tree) -> str:
         known = before.get(name)
         if not known or known[:2] != stamp or not target.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
+            target.unlink(missing_ok=True)
             shutil.copy2(path, target)
+            if known:
+                os.utime(target)
             known = [*stamp, _digest(path)]
         after[name] = known
         digest.update(f"{name}\0{known[2]}\0".encode())
@@ -113,8 +116,8 @@ def _describe(paths: list[Path], output: Path) -> list[dict]:
 
 def _fingerprint(plan: Plan, unit: Unit, target: Target, sources: str) -> str:
     tools = {item.argv[0] for item in plan.steps}
-    versions = sorted(f"{found.path}={found.version}" for name in TOOLS if (found := find.cache_info().currsize and find(name))
-                      and found.path in tools)
+    versions = sorted(f"{found.path}={found.version}" for name, tool in TOOLS.items()
+                      if tools & {shutil.which(command) for command in tool.commands} and (found := find(name)))
     payload = [SCHEMA, unit.ident, str(target), sources, plan.name, versions, list(plan.artifacts), list(plan.run),
                [[list(item.argv), sorted(item.env.items()), item.cwd] for item in plan.steps]]
     return hashlib.sha256(json.dumps(payload, default=str).encode()).hexdigest()

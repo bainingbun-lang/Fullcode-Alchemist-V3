@@ -72,6 +72,8 @@ def identify(path: Path) -> dict:
 def matches(info: dict, target: Target) -> bool:
     if not info["arch"] or info["format"] == "CLR":
         return True
+    if info.get("interpreter") and info["interpreter"].startswith("/system/") != (target.os == "android"):
+        return False
     arch = {"thumb": "arm"}.get(target.arch, target.arch)
     formats = {"windows": "PE", "macos": "Mach-O", "ios": "Mach-O"}
     expected = "WebAssembly" if arch == "wasm32" else formats.get(target.os, "ELF")

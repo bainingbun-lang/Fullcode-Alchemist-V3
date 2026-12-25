@@ -29,7 +29,7 @@ LANGUAGES = {
     "COBOL": (".cob", ".cbl"), "Common Lisp": (".lisp", ".lsp"), "Scheme": (".scm",), "Janet": (".janet",),
 }
 LANGUAGE_OF = {suffix: name for name, suffixes in LANGUAGES.items() for suffix in suffixes}
-_BUILTIN = ("fca.languages.native", "fca.languages.managed", "fca.languages.scripting", "fca.languages.classic",
+_BUILTIN = ("fca.languages.native", "fca.languages.managed", "fca.languages.scripting", "fca.languages.classic", "fca.languages.extra",
             "fca.build.systems", "fca.deps.managers")
 
 
@@ -152,8 +152,10 @@ class Tree:
         self.skipped: list[str] = []
         inside = self.root.resolve()
         for base, dirs, names in os.walk(self.root):
-            dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS and not os.path.islink(os.path.join(base, name)))
             relative = Path(base).relative_to(self.root).as_posix()
+            self.skipped += [name if relative == "." else f"{relative}/{name}" for name in sorted(dirs)
+                             if name not in SKIP_DIRS and os.path.islink(os.path.join(base, name))]
+            dirs[:] = sorted(name for name in dirs if name not in SKIP_DIRS and not os.path.islink(os.path.join(base, name)))
             for name in sorted(names):
                 path = Path(base, name)
                 known = name if relative == "." else f"{relative}/{name}"

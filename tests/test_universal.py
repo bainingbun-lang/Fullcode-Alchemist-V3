@@ -6,6 +6,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fca.analysis.diagnostics import parse
 from fca.build.universal import build
@@ -13,7 +14,7 @@ from fca.languages.registry import ADAPTERS, Adapter, Plan, detect, load_adapter
 from fca.platform.binaries import identify, matches
 from fca.platform.targets import KNOWN, Target, host
 from fca.platform.runner import executable
-from fca.verify.matrix import classify
+from fca.verify.matrix import classify, run_matrix
 
 os.environ["FCA_BUILD_SLOTS"] = "4"
 
@@ -125,6 +126,10 @@ class Builds(unittest.TestCase):
         source, output = self.fake(trusted=True)
         self.assertEqual(build(source, output)["results"][0]["status"], "untrusted")
 
+    def test_languages_that_run_code_while_compiling_need_trust(self):
+        source = project(self.root / "lisp", {"main.lisp": "(defun main () 1)\n"})
+        self.assertEqual(build(source, self.root / "out")["results"][0]["status"], "untrusted")
+
     def test_a_binary_for_another_machine_is_a_failure(self):
         def native(context, unit):
             return Plan("native", (step("cp", shutil.which("env"), context.out / "tool"),), (str(context.out / "tool"),))
@@ -193,3 +198,16 @@ class Evidence(unittest.TestCase):
         info = identify(Path(shutil.which("env")).resolve())
         self.assertTrue(matches(info, host()))
         self.assertFalse(matches(info, Target.parse("windows")))
+
+    def test_an_android_program_is_not_a_linux_program(self):
+        info = {"format": "ELF", "arch": "aarch64", "interpreter": "/system/bin/linker64"}
+        self.assertTrue(matches(info, Target.parse("aarch64-android")))
+        self.assertFalse(matches(info, Target.parse("aarch64-linux-gnu")))
+
+    def test_another_adapter_winning_is_not_a_verification(self):
+        with tempfile.TemporaryDirectory() as temp, patch("fca.verify.matrix.build") as fake:
+            fake.return_value = {"results": [{"status": "built", "adapter": "npm", "target": "aarch64-android", "artifacts": [],
+                                              "run": {"status": "passed", "stdout": "fca bun 42\n"},
+                                              "attempts": [{"adapter": "bun", "status": "failed", "reason": "exit code 1"}]}]}
+            row = run_matrix(Path(temp), Path(temp), Path(temp) / "record.json", [("bun", "host")])[0]
+        self.assertEqual((row["level"], row["reason"]), ("alternativa", "exit code 1"))

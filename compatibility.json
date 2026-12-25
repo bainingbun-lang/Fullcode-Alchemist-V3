@@ -2,6 +2,17 @@
  "schema_version": 1,
  "results": [
   {
+   "fixture": "assembly",
+   "target": "x86_64-linux-musl",
+   "level": "sin ruta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "the assembly is written for aarch64",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "autotools",
    "target": "aarch64-android",
    "level": "verificado",
@@ -244,6 +255,28 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "cobol",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "cobol",
+   "plan": "cobc",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "commonlisp",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "common-lisp",
+   "plan": "sbcl-image",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "cpp",
    "target": "aarch64-android",
    "level": "verificado",
@@ -268,12 +301,12 @@
   {
    "fixture": "dart",
    "target": "aarch64-android",
-   "level": "fallo",
+   "level": "verificado",
    "adapter": "dart",
    "plan": "dart-exe",
    "engine": "host",
    "format": "ELF aarch64",
-   "reason": "[Errno 13] Permission denied: '/tmp/m/dart/out/aarch64-android/dart__main.dart/dart_exe/main'",
+   "reason": "",
    "date": "2026-12-25"
   },
   {
@@ -351,6 +384,17 @@
    "engine": "qemu-arm",
    "format": "ELF arm",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "mips-linux-musl",
+   "level": "compilado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "",
+   "format": "ELF mips",
+   "reason": "nothing here can execute mips-linux-musl programs",
    "date": "2026-12-25"
   },
   {
@@ -497,6 +541,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "janet",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "janet",
+   "plan": "janet-image",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "java",
    "target": "aarch64-android",
    "level": "verificado",
@@ -592,6 +647,17 @@
    "plan": "meson",
    "engine": "host",
    "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "nasm",
+   "target": "x86_64-linux-musl",
+   "level": "verificado",
+   "adapter": "assembly",
+   "plan": "nasm",
+   "engine": "qemu-x86_64",
+   "format": "ELF x86_64",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -772,6 +838,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "scheme",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "scheme",
+   "plan": "guile-script",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "scons",
    "target": "aarch64-android",
    "level": "verificado",
@@ -901,6 +978,17 @@
    "engine": "qemu-arm",
    "format": "ELF arm",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "powerpc64le-linux-musl",
+   "level": "compilado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "",
+   "format": "ELF powerpc64le",
+   "reason": "nothing here can execute powerpc64le-linux-musl programs",
    "date": "2026-12-25"
   },
   {

@@ -1,0 +1,7 @@
+1;
+
+function total = add(a, b)
+  total = a + b;
+end
+
+printf("fca octave %d\n", add(40, 2));
