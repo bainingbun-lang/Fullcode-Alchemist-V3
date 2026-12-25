@@ -9,6 +9,7 @@ from fca.build.universal import build
 from fca.languages.registry import ADAPTERS, Adapter, Plan, detect, load_adapters, step
 from fca.platform.binaries import identify, matches
 from fca.platform.targets import KNOWN, Target, host
+from fca.platform.runner import executable
 from fca.verify.matrix import classify
 
 os.environ["FCA_BUILD_SLOTS"] = "4"
@@ -134,6 +135,15 @@ class Builds(unittest.TestCase):
         source, _ = self.fake()
         with self.assertRaises(ValueError):
             build(source, source / "out")
+
+
+class Shebang(unittest.TestCase):
+    def test_a_missing_interpreter_is_looked_up_by_name(self):
+        with tempfile.TemporaryDirectory() as temp:
+            script = project(temp, {"tool": "#!/no/such/bin/env sh\necho hi\n"}) / "tool"
+            script.chmod(0o755)
+            self.assertEqual(executable([str(script), "x"]), [shutil.which("sh"), str(script), "x"])
+            self.assertEqual(executable(["sh", "-c", "true"]), ["sh", "-c", "true"])
 
 
 class Evidence(unittest.TestCase):

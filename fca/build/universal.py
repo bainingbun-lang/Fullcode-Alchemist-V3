@@ -75,7 +75,7 @@ def _execute(plan: Plan, context: Context, log, timeout: int) -> tuple[int, str]
         cwd.mkdir(parents=True, exist_ok=True)
         log.write(f"$ {' '.join(item.argv)}\n")
         with tempfile.TemporaryFile("w+", errors="replace") as captured:
-            process = subprocess.Popen(item.argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=captured,
+            process = subprocess.Popen(runner.executable(item.argv), cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=captured,
                                        stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 code = process.wait(timeout)

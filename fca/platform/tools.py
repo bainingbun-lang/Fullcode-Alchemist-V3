@@ -59,7 +59,7 @@ add_tool("fortran", "flang", "flang-new", "gfortran", "lfortran", can="fortran",
 add_tool("gnat", "gnatmake", can="ada")
 add_tool("nasm", version=("-v",), can="asm-x86", termux="nasm")
 add_tool("yasm", can="asm-x86", termux="yasm")
-add_tool("emcc", can="c c++ wasm", termux="emscripten")
+add_tool("emcc", "emcc", os.path.join(os.environ.get("PREFIX", "/usr"), "opt/emscripten/emcc"), can="c c++ wasm", termux="emscripten")
 add_tool("wat2wasm", can="wat", termux="wabt")
 add_tool("java", version=("-version",), can="jvm", termux="openjdk-21")
 add_tool("javac", version=("-version",), can="java", termux="openjdk-21")

@@ -13,6 +13,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "bun",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "npm",
+   "plan": "npm-package",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "c",
    "target": "aarch64-android",
    "level": "verificado",
@@ -20,6 +31,39 @@
    "plan": "host-compiler",
    "engine": "host",
    "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "riscv64-linux-musl",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "qemu-riscv64",
+   "format": "ELF riscv64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "wasm32-emscripten",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "emscripten",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "x86_64-linux-musl",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "qemu-x86_64",
+   "format": "ELF x86_64",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -35,6 +79,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "cargo",
+   "target": "x86_64-linux-musl",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing rust-std for x86_64-unknown-linux-musl: no known package here",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "cmake",
    "target": "aarch64-android",
    "level": "verificado",
@@ -42,6 +97,17 @@
    "plan": "cmake",
    "engine": "host",
    "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "cmake",
+   "target": "x86_64-linux-musl",
+   "level": "verificado",
+   "adapter": "cmake",
+   "plan": "cmake-cross",
+   "engine": "qemu-x86_64",
+   "format": "ELF x86_64",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -103,23 +169,23 @@
   {
    "fixture": "elixir",
    "target": "aarch64-android",
-   "level": "fallo",
-   "adapter": "",
-   "plan": "",
-   "engine": "",
-   "format": "",
-   "reason": "exit code 1",
+   "level": "verificado",
+   "adapter": "elixir",
+   "plan": "elixir-escript",
+   "engine": "host",
+   "format": "script",
+   "reason": "",
    "date": "2026-12-25"
   },
   {
    "fixture": "erlang",
    "target": "aarch64-android",
-   "level": "fallo",
+   "level": "verificado",
    "adapter": "erlang",
    "plan": "erlang-escript",
    "engine": "host",
    "format": "script",
-   "reason": " arguments\n  in call from escript:run/2 (escript.erl:908)\n  in call from escript:start/1 (escript.erl:422)\n  in call from init:start_it/1 \n  in call from init:start_em/1 \n  in call from init:do_boot/3",
+   "reason": "",
    "date": "2026-12-25"
   },
   {
@@ -130,6 +196,28 @@
    "plan": "dotnet-portable",
    "engine": "host",
    "format": "CLR x86",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "riscv64-linux-musl",
+   "level": "verificado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "qemu-riscv64",
+   "format": "ELF riscv64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "x86_64-linux-musl",
+   "level": "verificado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "qemu-x86_64",
+   "format": "ELF x86_64",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -145,6 +233,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "gomod",
+   "target": "x86_64-linux-musl",
+   "level": "verificado",
+   "adapter": "go-module",
+   "plan": "go-module",
+   "engine": "qemu-x86_64",
+   "format": "ELF x86_64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "java",
    "target": "aarch64-android",
    "level": "verificado",
@@ -152,6 +251,17 @@
    "plan": "java-jar",
    "engine": "host",
    "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "javascript",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "javascript",
+   "plan": "node-directory",
+   "engine": "host",
+   "format": "data",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -178,6 +288,28 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "lua",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "lua",
+   "plan": "lua-bundle",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "luau",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "luau",
+   "plan": "luau-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "make",
    "target": "aarch64-android",
    "level": "verificado",
@@ -200,6 +332,17 @@
    "date": "2026-12-25"
   },
   {
+   "fixture": "nimble",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "nimble",
+   "plan": "nimble",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
    "fixture": "ninja",
    "target": "aarch64-android",
    "level": "verificado",
@@ -208,6 +351,105 @@
    "engine": "host",
    "format": "ELF aarch64",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "npm",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "npm",
+   "plan": "npm-package",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "perl",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "perl",
+   "plan": "perl-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "php",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "php",
+   "plan": "php-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "pip",
+   "target": "aarch64-android",
+   "level": "compilado",
+   "adapter": "pip",
+   "plan": "pip-requirements",
+   "engine": "",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "pnpm",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "pnpm",
+   "plan": "pnpm-package",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "powershell",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "powershell",
+   "plan": "powershell-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "python",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "python",
+   "plan": "python-zipapp",
+   "engine": "host",
+   "format": "zip",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "ruby",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "ruby",
+   "plan": "ruby-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "rust",
+   "target": "x86_64-linux-musl",
+   "level": "sin herramienta",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "missing rust-std for x86_64-unknown-linux-musl: no known package here",
    "date": "2026-12-25"
   },
   {
@@ -229,6 +471,116 @@
    "plan": "scons",
    "engine": "host",
    "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "shards",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "shards",
+   "plan": "shards",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "shell",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "shell",
+   "plan": "shell-directory",
+   "engine": "host",
+   "format": "script",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "swiftpm",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "swiftpm",
+   "plan": "swiftpm",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "tcl",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "tcl",
+   "plan": "tcl-directory",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "typescript",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "typescript",
+   "plan": "typescript-node-unchecked",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "uv",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "uv",
+   "plan": "uv-wheel",
+   "engine": "host",
+   "format": "zip",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "xmake",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "xmake",
+   "plan": "xmake",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "yarn",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "yarn",
+   "plan": "yarn-package",
+   "engine": "host",
+   "format": "data",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "host",
+   "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "x86_64-linux-musl",
+   "level": "verificado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "qemu-x86_64",
+   "format": "ELF x86_64",
    "reason": "",
    "date": "2026-12-25"
   },
