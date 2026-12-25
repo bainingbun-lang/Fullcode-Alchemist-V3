@@ -2,6 +2,7 @@ import io
 import tarfile
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 from pathlib import Path
 
@@ -152,6 +153,32 @@ class RenpyEngineTests(unittest.TestCase):
     def test_package_fails_for_non_renpy_source(self):
         with self.assertRaises(ValueError):
             renpy.package(self.root, self.root / "t.apk", self.root, self.root / "o.apk")
+
+    def test_package_adds_compat_only_on_8_6_1(self):
+        for version in ("8.6.1", "8.5.0"):
+            game = make_project(self.root / version, version)
+            sdk = make_sdk(self.root / f"renpy-{version}-sdkarm", version + ".1")
+            template = make_template(self.root / f"{version}.apk", version + ".1")
+            seen = []
+
+            def compile_game(project, *_):
+                seen.append((project / "game" / "zz_fca_compat.rpy").is_file())
+                raise RuntimeError("stop")
+
+            with mock.patch.object(renpy, "compile_game", compile_game), self.assertRaisesRegex(RuntimeError, "stop"):
+                renpy.package(game, template, sdk, self.root / "o.apk")
+            self.assertEqual(seen, [version == "8.6.1"])
+        compile(renpy.FINGER_EVENTS_FIX.split("\n", 1)[1].replace("\n    ", "\n")[4:], "fix", "exec")
+
+    def test_compat_lets_randrange_take_floats(self):
+        import random
+        import textwrap
+        original = random.Random.randrange
+        self.addCleanup(setattr, random.Random, "randrange", original)
+        self.addCleanup(setattr, random, "randrange", random.randrange)
+        exec(textwrap.dedent(renpy.FLOAT_RANDOM_FIX.split("\n", 1)[1]), {})
+        self.assertIn(random.randrange(10.0, 12.5), (10, 11))
+        self.assertIn(random.Random().randrange(3), (0, 1, 2))
 
     def test_slug_keeps_only_letters_and_digits(self):
         self.assertEqual(renpy.slug("The Question!"), "thequestion")

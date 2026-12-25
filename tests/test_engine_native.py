@@ -144,12 +144,24 @@ class NativeTest(unittest.TestCase):
         subprocess.run(["clang++", "-fsyntax-only", "-isystem", str(native.COMPAT / "bionic"), "-x", "c++", "-"],
                        input=source, text=True, check=True)
 
+    @unittest.skipUnless(shutil.which("llvm-nm") and shutil.which("clang"), "needs llvm")
+    def test_undefined_symbols_become_imports(self):
+        library = self.root / "lib.so"
+        source = "int Pa_Open(void) { return 1; } int keep(void) { return Pa_Open(); }\n"
+        subprocess.run(["clang", "-shared", "-fPIC", "-x", "c", "-", "-o", str(library)],
+                       input=source, text=True, check=True)
+        self.assertEqual(qtapk.undefine(library, {"Pa_Open"}), 1)
+        self.assertIn("Pa_Open", qtapk._symbols(library, "--undefined-only"))
+        self.assertIn("keep", qtapk._symbols(library, "--defined-only"))
+
     def test_manifest_loses_the_gradle_only_parts(self):
         text = ('<manifest package="org.qtproject.example">\n<application\n a="1">\n'
+                '<activity android:name="org.qtproject.qt.android.bindings.QtActivity"/>'
                 '<provider authorities="${applicationId}.p">\n<meta-data/>\n</provider>\n</application></manifest>')
         fixed = qtapk.fix_manifest(text, "org.fca.demo")
         self.assertIn('package="org.fca.demo"', fixed)
         self.assertNotIn("provider", fixed)
+        self.assertIn('android:name="org.fca.qt.FcaQtActivity"', fixed)
         self.assertIn('android:extractNativeLibs="true"', fixed)
 
     @unittest.skipUnless(shutil.which("llvm-nm") and shutil.which("patchelf") and shutil.which("clang++"), "needs llvm")

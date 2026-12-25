@@ -4,7 +4,9 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -106,11 +108,68 @@ def add_compat(native: Path, sysroot: Path) -> list[str]:
     return [library.name for library in users]
 
 
+def undefine(library: Path, names: set[str]) -> int:
+    """Turns definitions into imports, so the library's own calls resolve to whoever else provides them."""
+    data = bytearray(library.read_bytes())
+    start, = struct.unpack_from("<Q", data, 0x28)
+    size, count = struct.unpack_from("<HH", data, 0x3A)
+    sections = [struct.unpack_from("<IIQQQQII", data, start + i * size) for i in range(count)]
+    changed = 0
+    for section in sections:
+        if section[1] != 11:  # SHT_DYNSYM
+            continue
+        strings = sections[section[6]][4]
+        for entry in range(section[4], section[4] + section[5], 24):
+            name, _, _, index = struct.unpack_from("<IBBH", data, entry)
+            if index and data[strings + name:data.index(0, strings + name)].decode() in names:
+                struct.pack_into("<HQQ", data, entry + 6, 0, 0, 0)
+                changed += 1
+    library.write_bytes(data)
+    return changed
+
+
+def add_audio(native: Path, build: Path, sysroot: Path) -> list[str]:
+    """A PortAudio built for Android has no backend and stays silent: moves its callers to a copy that uses AAudio."""
+    archive = next(build.rglob("libportaudio.a"), None)
+    header = next(build.rglob("src/common/pa_hostapi.h"), None)
+    if archive is None or header is None:
+        return []
+    table = "pa_unix_hostapis.c.o"
+    member = subprocess.run(["llvm-ar", "p", str(archive), table], capture_output=True)
+    listed = subprocess.run(["llvm-nm", "-"], input=member.stdout, capture_output=True).stdout
+    if member.returncode or b"_Initialize" in listed:
+        return []
+    library = native / "libfca_portaudio.so"
+    with tempfile.TemporaryDirectory() as work:
+        patched, backend = Path(work) / "libportaudio.a", Path(work) / "pa_hostapi_skeleton.c.o"
+        shutil.copy2(archive, patched)
+        clang = ["clang", "--target=aarch64-linux-android28", f"--sysroot={sysroot}", "-fPIC", "-O2"]
+        subprocess.run([*clang, f"-I{header.parent}", f"-I{header.parents[2] / 'include'}", "-c",
+                        str(Path(__file__).with_name("compat") / "pa_hostapi_aaudio.c"), "-o", str(backend)], check=True)
+        subprocess.run(["llvm-ar", "d", str(patched), table], check=True)
+        subprocess.run(["llvm-ar", "r", str(patched), str(backend)], check=True)
+        # -Bsymbolic: otherwise its own calls bind back to the silent copy inside the application
+        subprocess.run([*clang, "-shared", "--unwindlib=none", "-Wl,-Bsymbolic", "-Wl,-z,max-page-size=16384",
+                        f"-Wl,-soname,{library.name}", "-Wl,--whole-archive", str(patched), "-Wl,--no-whole-archive",
+                        "-laaudio", "-lm", "-o", str(library)], check=True)
+    provided = {name for name in _symbols(library, "--defined-only") if name.startswith("Pa_")}
+    users = []
+    for shared in sorted(native.glob("*.so")):
+        if shared != library and provided & _symbols(shared, "--defined-only"):
+            subprocess.run(["patchelf", "--add-needed", library.name, str(shared)], check=True)
+            undefine(shared, provided)
+            users.append(shared.name)
+    if not users:
+        library.unlink()
+    return users
+
+
 def fix_manifest(text: str, package: str) -> str:
     # the file provider comes from androidx, which only Gradle would fetch
     text = re.sub(r"\s*<provider\b.*?</provider>", "", text, flags=re.S)
     text = re.sub(r'package="[^"]*"', f'package="{package}"', text)
     text = text.replace("${applicationId}", package)
+    text = text.replace('"org.qtproject.qt.android.bindings.QtActivity"', '"org.fca.qt.FcaQtActivity"')
     return text.replace("<application", '<application\n        android:extractNativeLibs="true"', 1)
 
 
@@ -206,6 +265,7 @@ def package(build: Path, output: Path, sysroot: Path) -> Path:
         for shared in native.glob("*.so"):
             run("llvm-strip", "--strip-unneeded", shared)
         add_compat(native, sysroot)
+        add_audio(native, build, sysroot)
         identifier = "org.fca." + re.sub(r"[^a-z0-9]", "", name.lower())
         manifest = project / "AndroidManifest.xml"
         manifest.write_text(fix_manifest(manifest.read_text(), identifier))
@@ -217,7 +277,8 @@ def package(build: Path, output: Path, sysroot: Path) -> Path:
         java, classes = android / "src/android/java", output / "classes"
         shutil.rmtree(classes, ignore_errors=True)
         run("javac", "--release", "11", "-classpath", os.pathsep.join(map(str, (platform_jar, *jars))),
-            "-d", classes, *sorted((java / "src").rglob("*.java")))
+            "-d", classes, *sorted((java / "src").rglob("*.java")),
+            *sorted(Path(__file__).with_name("qtjava").rglob("*.java")))
         run("d8", "--min-api", "28", "--lib", platform_jar, "--output", dex, *jars, *sorted(classes.rglob("*.class")))
         run("aapt2", "compile", "--dir", java / "res", "-o", output / "qt-res.zip")
         run("aapt2", "compile", "--dir", project / "res", "-o", output / "res.zip")

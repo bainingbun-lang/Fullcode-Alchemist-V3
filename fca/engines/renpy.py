@@ -295,10 +295,30 @@ def provision_commands(apk: Path, package_name: str, sidecar: Path | None = None
     ))
 
 
+# Screen maths gives floats to randint; Ren'Py 8.6 runs Python 3.12, which rejects them.
+FLOAT_RANDOM_FIX = """python early:
+    import random
+
+    def _fca_randrange(self, *args, _original=random.Random.randrange):
+        return _original(self, *[int(a) if isinstance(a, float) else a for a in args])
+
+    random.Random.randrange = _fca_randrange
+    random.randrange = random._inst.randrange
+"""
+
+# Ren'Py 8.6.1 crashes on any raw finger event; SDL still sends them as mouse events.
+FINGER_EVENTS_FIX = """init 999 python:
+    if renpy.android:
+        import pygame
+        config.pygame_events = [e for e in config.pygame_events
+                                if e not in (pygame.FINGERDOWN, pygame.FINGERMOTION, pygame.FINGERUP)]
+"""
+
+
 def package(source: Path, template: Path | None, sdk: Path | None, output: Path, keystore: Path | None = None,
             name: str | None = None, runner=subprocess.run, version: str | None = None,
             sdk_roots: list[Path] | None = None, desktop_ui: bool = False) -> Path:
-    template, sdk, _ = resolve(source, template, sdk, version, sdk_roots)
+    template, sdk, version = resolve(source, template, sdk, version, sdk_roots)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
     app_name = name or Path(source).resolve().name
@@ -322,6 +342,8 @@ def package(source: Path, template: Path | None, sdk: Path | None, output: Path,
                         stream.write("\n")
                     stream.write(desktop_setting)
         game = project / "game"
+        if short_version(version) == "8.6.1":
+            (game / "zz_fca_compat.rpy").write_text(FLOAT_RANDOM_FIX + "\n" + FINGER_EVENTS_FIX)
         prune_rpa_archives(game)
         compile_game(project, Path(sdk), runner)
         prune_rpa_archives(game)
