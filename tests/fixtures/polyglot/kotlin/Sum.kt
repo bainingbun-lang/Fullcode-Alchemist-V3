@@ -1,0 +1,3 @@
+package demo
+
+fun sum(a: Int, b: Int): Int = a + b
