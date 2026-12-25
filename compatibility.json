@@ -597,6 +597,17 @@
   },
   {
    "fixture": "go",
+   "target": "arm-android",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
    "target": "arm-linux-musleabihf",
    "level": "verificado",
    "adapter": "go",
@@ -659,6 +670,17 @@
    "engine": "qemu-i386",
    "format": "ELF x86",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "x86_64-android",
+   "level": "fallo",
+   "adapter": "",
+   "plan": "",
+   "engine": "",
+   "format": "",
+   "reason": "exit code 1",
    "date": "2026-12-25"
   },
   {
@@ -1373,6 +1395,17 @@
    "plan": "zig-build-exe",
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "x86-linux-musl",
+   "level": "verificado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "qemu-i386",
+   "format": "ELF x86",
    "reason": "",
    "date": "2026-12-25"
   },
