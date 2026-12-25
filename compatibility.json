@@ -47,6 +47,17 @@
   },
   {
    "fixture": "c",
+   "target": "arm-linux-musleabihf",
+   "level": "verificado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "qemu-arm",
+   "format": "ELF arm",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "c-family",
@@ -76,6 +87,17 @@
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "c",
+   "target": "x86_64-freebsd",
+   "level": "compilado",
+   "adapter": "c-family",
+   "plan": "zig-cc",
+   "engine": "",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-freebsd programs",
    "date": "2026-12-25"
   },
   {
@@ -311,6 +333,28 @@
   },
   {
    "fixture": "go",
+   "target": "arm-linux-musleabihf",
+   "level": "verificado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "qemu-arm",
+   "format": "ELF arm",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "powerpc64le-linux-musl",
+   "level": "compilado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "",
+   "format": "ELF powerpc64le",
+   "reason": "nothing here can execute powerpc64le-linux-musl programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "go",
@@ -329,6 +373,17 @@
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "go",
+   "target": "x86_64-freebsd",
+   "level": "compilado",
+   "adapter": "go",
+   "plan": "go-build",
+   "engine": "",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-freebsd programs",
    "date": "2026-12-25"
   },
   {
@@ -406,6 +461,28 @@
    "engine": "",
    "format": "PE x86_64",
    "reason": "nothing here can execute x86_64-windows-gnu programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "gradle",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "gradle",
+   "plan": "gradle",
+   "engine": "host",
+   "format": "jar",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "groovy",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "groovy",
+   "plan": "groovy-jar",
+   "engine": "host",
+   "format": "jar",
+   "reason": "",
    "date": "2026-12-25"
   },
   {
@@ -482,6 +559,17 @@
    "plan": "make",
    "engine": "host",
    "format": "ELF aarch64",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "maven",
+   "target": "aarch64-android",
+   "level": "verificado",
+   "adapter": "maven",
+   "plan": "maven",
+   "engine": "host",
+   "format": "jar",
    "reason": "",
    "date": "2026-12-25"
   },
@@ -784,6 +872,28 @@
   },
   {
    "fixture": "zig",
+   "target": "aarch64-macos",
+   "level": "compilado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "",
+   "format": "Mach-O aarch64",
+   "reason": "nothing here can execute aarch64-macos programs",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "arm-linux-musleabihf",
+   "level": "verificado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "qemu-arm",
+   "format": "ELF arm",
+   "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
    "target": "riscv64-linux-musl",
    "level": "verificado",
    "adapter": "zig",
@@ -802,6 +912,17 @@
    "engine": "wasmtime",
    "format": "WebAssembly wasm32",
    "reason": "",
+   "date": "2026-12-25"
+  },
+  {
+   "fixture": "zig",
+   "target": "x86_64-freebsd",
+   "level": "compilado",
+   "adapter": "zig",
+   "plan": "zig-build-exe",
+   "engine": "",
+   "format": "ELF x86_64",
+   "reason": "nothing here can execute x86_64-freebsd programs",
    "date": "2026-12-25"
   },
   {
