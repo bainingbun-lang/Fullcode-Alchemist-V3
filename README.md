@@ -1,0 +1,68 @@
+# FullCode Alchemist
+
+**Turn desktop source code into Android APKs, on the phone itself.** No PC needed.
+
+FCA (FullCode Alchemist) runs in Termux and builds ARM64 APKs from C and C++ projects. It uses rules and static analysis, no language model, and always works on a copy of your project.
+
+[Documentación completa en español](README.es.md)
+
+![LinCity-NG running on Android](docs/media/lincityng.gif)
+
+## Ports running on a real phone
+
+Recorded on an Android virtual display.
+
+| Project | License | What the clip shows |
+| --- | --- | --- |
+| [LinCity-NG](https://github.com/lincity-ng/lincity-ng) | GPL | City running, map panning |
+| [SuperTux](https://github.com/SuperTux/supertux) | GPL | Intro with touch controls |
+| [Neverball](https://github.com/Neverball/neverball) | GPL | Main menu |
+| [Audacity](https://github.com/audacity/audacity) | GPL | Interface and menus, no audio shown |
+| [OpenTTD](https://github.com/OpenTTD/OpenTTD) | GPL | Main menu with the background game |
+
+![SuperTux](docs/media/supertux.gif)
+![Neverball](docs/media/neverball.gif)
+![Audacity](docs/media/audacity.gif)
+![OpenTTD](docs/media/openttd.gif)
+
+All game names, art and code belong to their authors. These projects are not affiliated with FCA.
+
+## What it can do
+
+- **`transmute`**: C/C++ with SDL2 and OpenGL ES (CMake or Makefile) to APK, with on-screen touch buttons. Small Win32 programs work through a built-in Win32 layer on top of SDL2.
+- **`engine`**: finds what a project is missing on Android, builds the libraries it needs and packages the APK. Also handles jMonkeyEngine (Java) games.
+- **`port`**: packages RPG Maker MV/MZ, Ren'Py and pygame games.
+- **`winbuild`**: builds a Windows `.exe` to run in Winlator, when porting is not possible.
+
+## What it cannot do yet
+
+- No DirectX, Direct3D or HLSL.
+- It does not port `.exe` files. You need the source code.
+- It will not port every project. Held-out test projects failed on the first try and needed generic fixes.
+- Touch and sound are not thoroughly tested on the larger ports.
+
+## Try it
+
+You need Python 3.10 or newer. Analyzing a project does not run its build scripts:
+
+```sh
+git clone https://github.com/bainingbun-lang/Fullcode-Alchemist-V3
+cd Fullcode-Alchemist-V3
+python -m fca analyze /path/to/your/project
+```
+
+Building an APK also needs Clang, an Android NDK sysroot, `android.jar` (API 35), `javac`, `d8`, `aapt2`, `zipalign`, `apksigner` and the SDL2 libraries built for Android. See the [full commands](README.es.md#generar-una-apk) (Spanish).
+
+```sh
+python -m fca engine port ./windows-c-project --output out --trust
+```
+
+`--trust` runs the project's build scripts. Only use it on code you trust.
+
+## Feedback
+
+This is a work in progress. Tried it on a project? Open an issue with what broke, or tell me what you want ported next.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
