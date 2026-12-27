@@ -15,6 +15,7 @@ from fca.engine import astscan, rules
 from fca.engine.actions import Action, Gap, Workspace, file_hashes
 from fca.engine.model import Model, build_model
 from fca.engine.search import Evaluation, Result, search
+from fca.engine.abi import ARM32, ARM64, Abi
 from fca.engine.toolchain import Compiler, Toolchain, load_toolchain, parse_link
 
 LOCK_VERSION = 1
@@ -143,7 +144,7 @@ class Project:
         root = self.workspace.root
         if not self._oracle:
             defines = [*BASE_DEFINES, *defines]
-        base = list(self._oracle or [f"--target=aarch64-linux-android24", f"--sysroot={self.toolchain.sysroot}"])
+        base = list(self._oracle or [self.toolchain.abi.target(), f"--sysroot={self.toolchain.sysroot}"])
         base += [f"-I{path}" for path in includes]
         base.append(f"-I{self.toolchain.shim / 'include'}" if not self._oracle else "-Wno-everything")
         findings = []
@@ -225,7 +226,7 @@ class Project:
         os.environ.update(ccache)
         try:
             self.apk = build_android(
-                root, output=build, win32_shim=self.toolchain.shim, sources=self.model.sources,
+                root, arch=self.toolchain.abi, output=build, win32_shim=self.toolchain.shim, sources=self.model.sources,
                 program=re.sub(r"[^A-Za-z0-9_]", "_", self.model.name), defines=tuple(defines),
                 extra_includes=(*includes, *(root / item for item in self.model.include_dirs)),
                 extra_cflags=tuple(cflags), extra_ldflags=(*_values(actions, "ldflag"), *self.archives(actions)),
@@ -312,7 +313,8 @@ def export(project: Project, actions, evaluation: Evaluation) -> Path:
 def write_lock(project: Project, result, path: Path) -> dict:
     lock = {
         "schema": LOCK_VERSION,
-        "toolchain": {"clang": project.compiler.version, "sysroot": project.toolchain.sysroot.parent.name},
+        "toolchain": {"clang": project.compiler.version, "sysroot": project.toolchain.sysroot.parent.name,
+                      **({"abi": "armeabi-v7a"} if project.toolchain.abi == ARM32 else {})},
         "source": file_hashes(project.pristine),
         "model": project.model.to_json(),
         "actions": [action.to_json() for action in result.actions],
@@ -371,8 +373,9 @@ def _finish(project: Project, result, verify: bool) -> dict:
 
 
 def port(source: Path, output: Path, *, program=None, trust=False, sources=(), verify=False,
-         max_attempts=120, toolchain: Toolchain | None = None) -> dict:
-    project = Project(source, output, program=program, trust=trust, sources=sources, toolchain=toolchain)
+         max_attempts=120, toolchain: Toolchain | None = None, abi: Abi = ARM64) -> dict:
+    project = Project(source, output, program=program, trust=trust, sources=sources,
+                      toolchain=toolchain or load_toolchain(abi))
     result = search(project.evaluate, project.propose, max_attempts=max_attempts)
     return _finish(project, result, verify)
 
@@ -381,7 +384,9 @@ def replay(lock_path: Path, source: Path, output: Path, *, verify=False, toolcha
     lock = json.loads(Path(lock_path).read_text())
     if lock.get("schema") != LOCK_VERSION:
         raise ValueError(f"unsupported lock schema: {lock.get('schema')}")
-    project = Project(source, output, program=None, sources=tuple(lock["model"]["sources"]), toolchain=toolchain)
+    abi = ARM32 if lock.get("toolchain", {}).get("abi") == "armeabi-v7a" else ARM64
+    project = Project(source, output, program=None, sources=tuple(lock["model"]["sources"]),
+                      toolchain=toolchain or load_toolchain(abi))
     current = file_hashes(project.pristine)
     changed = sorted(name for name in set(current) | set(lock["source"]) if current.get(name) != lock["source"].get(name))
     if changed:
@@ -390,7 +395,8 @@ def replay(lock_path: Path, source: Path, output: Path, *, verify=False, toolcha
     for item in saved["include_dirs"]:
         if not _inside(project.pristine, project.pristine / item):
             raise ValueError(f"include directory outside the source: {item}")
-    current_tools = {"clang": project.compiler.version, "sysroot": project.toolchain.sysroot.parent.name}
+    current_tools = {"clang": project.compiler.version, "sysroot": project.toolchain.sysroot.parent.name,
+                     **({"abi": "armeabi-v7a"} if project.toolchain.abi == ARM32 else {})}
     if current_tools != lock["toolchain"]:
         project.notes.append(f"the toolchain differs from the lock: {lock['toolchain']} then, {current_tools} now")
     project.model = Model(saved["name"], tuple(saved["sources"]), tuple(saved["include_dirs"]), tuple(saved["defines"]),

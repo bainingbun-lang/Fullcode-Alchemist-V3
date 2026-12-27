@@ -9,11 +9,11 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from fca.engine.abi import ARM32, ARM64, Abi, prepare_arm32
 from fca.engine.actions import Gap
 from fca.rules.bionic_macros import compat_header
 
 REPOSITORY = Path(__file__).resolve().parents[2]
-ABI = "aarch64-linux-android24"
 CXX_SUFFIXES = {".cc", ".cpp", ".cxx"}
 _DIAGNOSTIC = re.compile(r"^(?P<file>[^:\n]+):(?P<line>\d+):\d+: (?:fatal )?error: (?P<message>.*)$", re.M)
 
@@ -29,6 +29,7 @@ class Toolchain:
     gfx_include: Path
     keystore: Path
     shim: Path = REPOSITORY / "runtime/shims/win32"
+    abi: Abi = ARM64
 
     @property
     def build_inputs(self) -> dict:
@@ -43,7 +44,7 @@ class Toolchain:
         return [self.sdl_include, self.gfx_include, self.sdl_include.parent.parent / "include-config-release/SDL2"]
 
 
-def load_toolchain() -> Toolchain:
+def load_toolchain(abi: Abi = ARM64) -> Toolchain:
     deps = Path(os.environ.get("FCA_DEPS", Path.home() / "fca-deps"))
     defaults = {
         "sysroot": ("NDK_SYSROOT", deps / "ndk/sysroot"),
@@ -56,12 +57,16 @@ def load_toolchain() -> Toolchain:
         "keystore": ("FCA_ANDROID_KEYSTORE", deps / "apk/debug.keystore"),
     }
     values = {name: Path(os.environ.get(variable, fallback)) for name, (variable, fallback) in defaults.items()}
+    if abi == ARM32:
+        # the SDL variables of the environment point at arm64 builds
+        built = prepare_arm32(deps)
+        values |= {name: built[variable] for name, (variable, _) in defaults.items() if variable in built}
     missing = [f"{name} ({defaults[name][0]}): {path}" for name, path in values.items() if not path.exists()]
     missing += [tool for tool in ("clang", "clang++", "aapt2", "d8", "apksigner", "zipalign", "javac", "patchelf")
                 if not shutil.which(tool)]
     if missing:
         raise ValueError("missing build inputs:\n  " + "\n  ".join(missing))
-    return Toolchain(**values)
+    return Toolchain(**values, abi=abi)
 
 
 def parse_diagnostics(output: str, root: Path) -> list[Gap]:
@@ -114,7 +119,7 @@ class Compiler:
     def command(self, source: Path, root: Path, defines, include_dirs, cflags) -> list[str]:
         is_cxx = source.suffix.lower() in CXX_SUFFIXES
         return [
-            "clang++" if is_cxx else "clang", f"--target={ABI}", f"--sysroot={self.toolchain.sysroot}",
+            "clang++" if is_cxx else "clang", self.toolchain.abi.target(), f"--sysroot={self.toolchain.sysroot}",
             "-std=c++17" if is_cxx else "-std=c17", "-fPIC", "-O2", "-ferror-limit=0",
             "-fno-caret-diagnostics", "-fno-color-diagnostics", "-include", str(self.compat), *cflags,
             *(f"-D{name}" for name in defines),

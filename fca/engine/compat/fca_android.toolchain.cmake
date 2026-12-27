@@ -1,9 +1,23 @@
+# arm64 unless the caller asks for another architecture
+if(NOT DEFINED FCA_ABI)
+  set(FCA_ABI arm64-v8a)
+  set(FCA_TRIPLE aarch64-linux-android)
+  set(FCA_CLANG aarch64-linux-android)
+  set(FCA_ARCH aarch64)
+endif()
+# CMake's own compile tests include this file again without the variables set above
+list(APPEND CMAKE_TRY_COMPILE_PLATFORM_VARIABLES FCA_API FCA_SYSROOT FCA_LIBRARIES FCA_ABI FCA_TRIPLE FCA_CLANG FCA_ARCH)
+
 set(CMAKE_SYSTEM_NAME Android)
 set(CMAKE_SYSTEM_VERSION ${FCA_API})
-set(CMAKE_SYSTEM_PROCESSOR aarch64)
-set(CMAKE_ANDROID_ARCH_ABI arm64-v8a)
+if(FCA_ARCH STREQUAL "arm")
+  set(CMAKE_SYSTEM_PROCESSOR armv7-a)
+else()
+  set(CMAKE_SYSTEM_PROCESSOR ${FCA_ARCH})
+endif()
+set(CMAKE_ANDROID_ARCH_ABI ${FCA_ABI})
 set(ANDROID TRUE)
-set(ANDROID_ABI arm64-v8a)
+set(ANDROID_ABI ${FCA_ABI})
 set(ANDROID_PLATFORM android-${FCA_API})
 set(CMAKE_HOST_SYSTEM_NAME Linux)
 
@@ -14,24 +28,24 @@ endmacro()
 
 set(CMAKE_C_COMPILER clang)
 set(CMAKE_CXX_COMPILER clang++)
-set(CMAKE_C_COMPILER_TARGET aarch64-linux-android${FCA_API})
-set(CMAKE_CXX_COMPILER_TARGET aarch64-linux-android${FCA_API})
-set(CMAKE_ASM_COMPILER_TARGET aarch64-linux-android${FCA_API})
+set(CMAKE_C_COMPILER_TARGET ${FCA_CLANG}${FCA_API})
+set(CMAKE_CXX_COMPILER_TARGET ${FCA_CLANG}${FCA_API})
+set(CMAKE_ASM_COMPILER_TARGET ${FCA_CLANG}${FCA_API})
 set(CMAKE_SYSROOT "${FCA_SYSROOT}")
 
 set(_fca_bionic "-isystem ${CMAKE_CURRENT_LIST_DIR}/bionic -include ${CMAKE_CURRENT_LIST_DIR}/bionic/fca_bionic.h")
 set(CMAKE_C_FLAGS_INIT "${_fca_bionic}")
 set(CMAKE_CXX_FLAGS_INIT "${_fca_bionic}")
 
-file(GLOB _fca_unwind "${FCA_SYSROOT}/../lib/clang/*/lib/linux/aarch64/libunwind.a")
+file(GLOB _fca_unwind "${FCA_SYSROOT}/../lib/clang/*/lib/linux/${FCA_ARCH}/libunwind.a")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "--unwindlib=none ${_fca_unwind} -L${FCA_LIBRARIES}")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "--unwindlib=none ${_fca_unwind} -L${FCA_LIBRARIES}")
 set(CMAKE_MODULE_LINKER_FLAGS_INIT "--unwindlib=none ${_fca_unwind} -L${FCA_LIBRARIES}")
 
-set(CMAKE_LIBRARY_ARCHITECTURE aarch64-linux-android)
+set(CMAKE_LIBRARY_ARCHITECTURE ${FCA_TRIPLE})
 # the API level stubs must win over the static libc and libz one directory up
-list(PREPEND CMAKE_LIBRARY_PATH "${FCA_SYSROOT}/usr/lib/aarch64-linux-android/${FCA_API}")
-set(CMAKE_SYSTEM_LIBRARY_PATH /usr/lib/aarch64-linux-android/${FCA_API} /usr/lib/aarch64-linux-android)
+list(PREPEND CMAKE_LIBRARY_PATH "${FCA_SYSROOT}/usr/lib/${FCA_TRIPLE}/${FCA_API}")
+set(CMAKE_SYSTEM_LIBRARY_PATH /usr/lib/${FCA_TRIPLE}/${FCA_API} /usr/lib/${FCA_TRIPLE})
 
 # appended: a dependency build passes its own roots, which must survive
 list(APPEND CMAKE_FIND_ROOT_PATH ${FCA_PREFIXES})

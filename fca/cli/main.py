@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from fca.engine.abi import TARGETS
 from fca.rules import hlsl
 from fca.analysis.detect import analyze_project
 from fca.analysis.importer import import_project
@@ -133,7 +134,8 @@ def main(argv=None) -> int:
     rpg.add_argument("--name")
     transmute = commands.add_parser("transmute", help="build a source project for a native platform")
     transmute.add_argument("source", type=Path)
-    transmute.add_argument("--target", choices=("android-arm64",), required=True)
+    transmute.add_argument("--target", choices=tuple(TARGETS), required=True,
+                           help="for arm32 pass the libraries printed by: fca engine arm32")
     transmute.add_argument("--apk", action="store_true", help="package and sign an Android APK")
     transmute.add_argument("--export-source", action="store_true", help="include a relocatable source bundle and rebuild plan")
     transmute.add_argument("--sdl-source", type=Path)
@@ -163,6 +165,7 @@ def main(argv=None) -> int:
     transmute.add_argument("--win32-shim", type=Path, help="folder with the Win32 compatibility layer (include and src)")
     transmute.add_argument("--program", help="executable to build when the project defines several")
     transmute.add_argument("--orientation", help="screen orientation for the app")
+    transmute.add_argument("--no-touch-buttons", action="store_true", help="for games that bring their own touch controls")
     transmute.add_argument("--ignore-unmapped-keys", action="store_true", help="build even if the code uses keys without a touch control")
     add_engine(commands)
     add_universal(commands)
@@ -287,7 +290,7 @@ def main(argv=None) -> int:
         if args.command == "transmute":
             if not args.apk:
                 raise ValueError("Android transmute requires --apk")
-            apk = build_android(args.source, output=args.output, revision=args.revision,
+            apk = build_android(args.source, output=args.output, revision=args.revision, arch=TARGETS[args.target],
                 sdl_library=args.sdl_library, sdl_include=args.sdl_include,
                 gfx_include=args.gfx_include, gfx_library=args.gfx_library, sysroot=args.sysroot,
                 android_jar=args.android_jar, framework_res=args.framework_res,
@@ -297,10 +300,10 @@ def main(argv=None) -> int:
                 assets_env=args.assets_env, ignore_unmapped_keys=args.ignore_unmapped_keys,
                 make_vars=_make_vars(args.make_var), program=args.program,
                 orientation=args.orientation, extra_sources=tuple(args.extra_source),
-                sources=tuple(args.source_file), win32_shim=args.win32_shim,
+                sources=tuple(args.source_file), win32_shim=args.win32_shim, touch_buttons=not args.no_touch_buttons,
                 assets_as=args.assets_as, assets_cwd=args.assets_cwd)
             if args.export_source:
-                if args.include_dir or args.lib_dir or args.lib or args.define or args.assets_dir or args.make_var or args.program or args.extra_source or args.source_file or args.win32_shim:
+                if args.target != "android-arm64" or args.include_dir or args.lib_dir or args.lib or args.define or args.assets_dir or args.make_var or args.program or args.extra_source or args.source_file or args.win32_shim:
                     raise ValueError("--export-source does not support extra libraries, defines or data yet")
                 if not args.sdl_source or not args.gfx_source:
                     raise ValueError("--export-source requires --sdl-source and --gfx-source")

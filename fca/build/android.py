@@ -12,6 +12,7 @@ from pathlib import Path
 
 from fca.analysis.detect import analyze_project
 from fca.analysis.importer import import_project
+from fca.engine.abi import ARM64, Abi
 from fca.rules.bionic_macros import compat_header
 from fca.rules.shader_literals import adapt_shader_literals
 from fca.rules.permissions import infer_permissions, manifest_permissions_xml
@@ -44,7 +45,7 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
                   extra_sources: tuple[Path, ...] = (), sources: tuple[str, ...] = (),
                   win32_shim: Path | None = None, assets_as: str | None = None, assets_cwd: str | None = None,
                   extra_cflags: tuple[str, ...] = (), extra_ldflags: tuple[str, ...] = (),
-                  bundle: tuple[Path, ...] = ()) -> Path:
+                  bundle: tuple[Path, ...] = (), arch: Abi = ARM64, touch_buttons: bool = True) -> Path:
     workspace = Path(workspace).resolve()
     output = Path(output).resolve()
     if output == workspace or workspace in output.parents:
@@ -62,7 +63,8 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
     if (not sources and report["build_systems"] not in (["CMake"], ["Make"])) or not report["languages"] or not set(report["languages"]) <= {"C", "C++"}:
         raise ValueError("Android profile supports one CMake or Make project written in C or C++")
     supported = set(_TOUCH_KEYS)
-    keys = set(report["input"]["keys"])
+    # a game with touch controls of its own must not get a second set on top
+    keys = set(report["input"]["keys"]) if touch_buttons else set()
     ignored_keys = sorted(keys - supported)
     if ignored_keys and not ignore_unmapped_keys:
         raise ValueError("Android touch profile currently supports detected SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_SPACE, SDLK_RETURN, and SDLK_ESCAPE")
@@ -127,7 +129,7 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
     stage.mkdir()
 
     cc = Path(shutil.which("clang") or "clang")
-    abi = "aarch64-linux-android24"
+    abi = f"{arch.clang}24"
     sdl_library, sdl_include, gfx_include, gfx_library = map(Path, (sdl_library, sdl_include, gfx_include, gfx_library))
     sysroot, android_jar, framework_res = map(Path, (sysroot, android_jar, framework_res))
     for required in (cc, sysroot, sdl_library, sdl_include, gfx_include, gfx_library, android_jar, framework_res):
@@ -200,7 +202,7 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
         objects.append(obj)
 
     main_lib = build / "libmain.so"
-    unwinders = sorted(sysroot.parent.glob("lib/clang/*/lib/linux/aarch64/libunwind.a")) if uses_cxx else []
+    unwinders = sorted(sysroot.parent.glob(f"lib/clang/*/lib/linux/{arch.arch}/libunwind.a")) if uses_cxx else []
     if uses_cxx and not unwinders:
         raise ValueError(f"C++ projects need libunwind.a from the NDK toolchain next to {sysroot}")
     run("link", [str(cxx if uses_cxx else cc), f"--target={abi}", f"--sysroot={sysroot}", "--unwindlib=none",
@@ -247,19 +249,19 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
                    *(("-A", str(assets_root)) if assets_dir else ())])
     with zipfile.ZipFile(unsigned) as archive:
         archive.extractall(stage)
-    (stage / "lib/arm64-v8a").mkdir(parents=True)
-    shutil.copy2(sdl_library, stage / "lib/arm64-v8a/libSDL2.so")
-    shutil.copy2(main_lib, stage / "lib/arm64-v8a/libmain.so")
+    (stage / f"lib/{arch.name}").mkdir(parents=True)
+    shutil.copy2(sdl_library, stage / f"lib/{arch.name}/libSDL2.so")
+    shutil.copy2(main_lib, stage / f"lib/{arch.name}/libmain.so")
     for library in bundle:
-        shutil.copy2(library, stage / "lib/arm64-v8a" / Path(library).name)
+        shutil.copy2(library, stage / f"lib/{arch.name}" / Path(library).name)
     dynamic = subprocess.run(["llvm-readelf", "-d", str(sdl_library)], text=True, capture_output=True, check=False)
     if dynamic.returncode:
         raise ValueError(f"Cannot inspect SDL2 shared library: {dynamic.stderr.strip()}")
     if "libc++_shared.so" in dynamic.stdout:
-        stl = Path(sysroot) / "usr/lib/aarch64-linux-android/libc++_shared.so"
+        stl = Path(sysroot) / f"usr/lib/{arch.triple}/libc++_shared.so"
         if not stl.is_file():
             raise ValueError(f"SDL2 needs libc++_shared.so but it is missing: {stl}")
-        shutil.copy2(stl, stage / "lib/arm64-v8a/libc++_shared.so")
+        shutil.copy2(stl, stage / f"lib/{arch.name}/libc++_shared.so")
     shutil.copy2(dex_dir / "classes.dex", stage / "classes.dex")
     aligned = build / "aligned.apk"
     unsigned_full = build / "unsigned-full.apk"
@@ -276,7 +278,7 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
         run("keytool", ["keytool", "-genkeypair", "-keystore", str(key), "-storepass", password,
                          "-keypass", password, "-alias", alias, "-keyalg", "RSA", "-keysize", "2048",
                          "-validity", "10000", "-dname", "CN=Android Debug,O=Android,C=US"])
-    apk = output / f"{target['name']}-arm64-v8a.apk"
+    apk = output / f"{target['name']}-{arch.name}.apk"
     run("apksigner", ["apksigner", "sign", "--ks", str(key), "--ks-pass", f"pass:{password}",
                        "--key-pass", f"pass:{password}", "--out", str(apk), str(aligned)])
     run("verify", ["apksigner", "verify", "--verbose", str(apk)])

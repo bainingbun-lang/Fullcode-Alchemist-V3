@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from fca.engine import d3d, jme
+from fca.engine.abi import TARGETS, prepare_arm32
 from fca.engine.native import survey
 from fca.engine.pipeline import port, replay
 from fca.engine.rescue import rescue
@@ -24,6 +25,8 @@ def add_engine(commands) -> None:
     direct = actions.add_parser("d3d", help="build DXVK so Direct3D 9 and 11 run on Vulkan")
     direct.add_argument("--jobs", type=int, default=2)
     direct.add_argument("--check", type=Path, help="also render here and read the pixels back, using this folder")
+    new.add_argument("--target", choices=tuple(TARGETS), default="android-arm64")
+    actions.add_parser("arm32", help="download and build the 32-bit libraries, and print where they are")
     look = actions.add_parser("survey", help="configure a CMake project for Android and measure what compiles")
     look.add_argument("source", type=Path)
     look.add_argument("--output", type=Path, required=True, help="build directory outside the source; reused to resume")
@@ -52,6 +55,10 @@ def add_engine(commands) -> None:
 
 
 def run_engine(args) -> int:
+    if args.action == "arm32":
+        for name, path in prepare_arm32().items():
+            print(f"{name}={path}")
+        return 0
     if args.action == "d3d":
         prefix = d3d.build(jobs=args.jobs)
         print(prefix)
@@ -80,7 +87,8 @@ def run_engine(args) -> int:
         report = replay(args.lock, args.source, args.output, verify=args.verify)
     else:
         report = port(args.source, args.output, program=args.program, trust=args.trust,
-                      sources=args.source_file, verify=args.verify, max_attempts=args.max_attempts)
+                      sources=args.source_file, verify=args.verify, max_attempts=args.max_attempts,
+                      abi=TARGETS[args.target])
     for item in report["applied"]:
         print(f"applied  {item['rule']}: {item['note'] or ', '.join(item['files'])}")
     for gap in report["unsolved"]:

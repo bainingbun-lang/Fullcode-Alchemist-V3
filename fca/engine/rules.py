@@ -109,6 +109,8 @@ def path_literal(gap: Gap, findings: list[dict]) -> list[Action]:
 
 
 def dependency_dir(toolchain) -> Path:
+    if toolchain.abi.name != "arm64-v8a":
+        return toolchain.gfx_library.parents[3] / f"android-libs-{toolchain.abi.name}/lib"
     return toolchain.gfx_library.parents[3] / "android-libs/lib"
 
 

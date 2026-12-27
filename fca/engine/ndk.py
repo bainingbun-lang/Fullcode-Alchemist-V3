@@ -45,8 +45,37 @@ class RemoteFile(io.RawIOBase):
         return len(data)
 
 
-def ensure_platform(sysroot: Path, api: int, archive=None) -> Path:
-    target = Path(sysroot) / f"usr/lib/aarch64-linux-android/{api}"
+def ensure_abi(sysroot: Path, api: int, abi, archive=None) -> None:
+    """Everything one more architecture needs in the sysroot: API stubs, the C++ runtime and the unwinder."""
+    sysroot = Path(sysroot)
+    root = "android-ndk-r26d/toolchains/llvm/prebuilt/linux-x86_64/"
+    wanted = {f"sysroot/usr/lib/{abi.triple}/{name}": sysroot / f"usr/lib/{abi.triple}/{name}"
+              for name in ("libc++_shared.so", "libc++_static.a", "libc++abi.a")}
+    wanted |= {f"lib/clang/17/lib/linux/{abi.arch}/{name}": sysroot.parent / f"lib/clang/17/lib/linux/{abi.arch}/{name}"
+               for name in ("libunwind.a", "libatomic.a")}
+    wanted = {root + name: path for name, path in wanted.items()}
+    # SDL compiles this into itself for 32-bit ARM
+    wanted |= {f"android-ndk-r26d/sources/android/cpufeatures/{name}": sysroot.parent / f"sources/android/cpufeatures/{name}"
+               for name in ("cpu-features.c", "cpu-features.h")}
+    missing = {name: path for name, path in wanted.items() if not path.is_file()}
+    if missing:
+        archive = archive or io.BufferedReader(RemoteFile(NDK_URL), 1 << 20)
+        with zipfile.ZipFile(archive) as package:
+            for name, path in missing.items():
+                data = package.read(name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                partial = path.with_name(path.name + ".partial")
+                partial.write_bytes(data)
+                partial.rename(path)
+    ensure_platform(sysroot, api, archive, abi.triple)
+    # "1UL << 32" overflows where long has 32 bits
+    header = sysroot / "usr/include/android/hardware_buffer.h"
+    if abi.name == "armeabi-v7a" and header.is_file():
+        header.write_text(header.read_text().replace("1UL << 32", "1ULL << 32"))
+
+
+def ensure_platform(sysroot: Path, api: int, archive=None, triple: str = "aarch64-linux-android") -> Path:
+    target = Path(sysroot) / f"usr/lib/{triple}/{api}"
     if (target / "libc.so").is_file():
         return target
     # only the stub libraries of one API level are read out of the official NDK
@@ -55,7 +84,7 @@ def ensure_platform(sysroot: Path, api: int, archive=None) -> Path:
     shutil.rmtree(partial, ignore_errors=True)
     partial.mkdir(parents=True)
     with zipfile.ZipFile(archive) as package:
-        prefix = f"{_PREFIX}{api}/"
+        prefix = f"{_PREFIX.replace('aarch64-linux-android', triple)}{api}/"
         names = [name for name in package.namelist() if name.startswith(prefix) and not name.endswith("/")]
         if not names:
             raise ValueError(f"the NDK has no API level {api}")

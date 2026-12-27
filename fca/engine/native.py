@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 
 from fca.engine import ndk, qt, qtapk, recipes, sdlapk
-from fca.engine.toolchain import ABI, parse_diagnostics, parse_link
+from fca.engine.abi import ARM64
+from fca.engine.toolchain import parse_diagnostics, parse_link
 
 # Qt 6.12 does not run below Android 9
 API = 28
@@ -302,7 +303,7 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
     else:
         configuration = Configuration(source, output / "build", sysroot, defines)
         configured = configuration.run()
-        report = {"target": ABI.removesuffix("24") + str(API), "configured": configured,
+        report = {"target": ARM64.clang + str(API), "configured": configured,
                   "applied": configuration.applied, "transforms": transforms,
                   "error": "" if configured else configuration.log[-3000:]}
     if report["configured"]:
