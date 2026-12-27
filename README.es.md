@@ -10,7 +10,7 @@ Hay tres caminos, y conviene saber cuál sirve para cada cosa.
 
 ## Protege tu teléfono
 
-- Descarga FCA solo de github.com/bainingbun-lang/Fullcode-Alchemist-V2.
+- Descarga FCA solo de github.com/bainingbun-lang/Fullcode-Alchemist-V3.
 - Desconfía de cualquier APK que diga ser FCA.
 - Portar un proyecto no lo hace seguro: compila solo código en el que confíes y revisa los permisos antes de instalar.
 - FCA nunca pide contraseñas ni pagos. Algunas funciones opcionales de prueba en el dispositivo y de Winlator usan root (`su`).
@@ -53,7 +53,8 @@ La APK mínima de `smoke/` (C, sin bibliotecas externas) sirve para comprobar qu
 
 Lo que no funciona, o funciona a medias:
 
-- DirectX, Direct3D y HLSL no están. Es lo más grande que falta.
+- Direct3D está a medias: las bibliotecas DXVK se compilan solas, pero unirlas a tu juego todavía es manual. No hay Direct3D 8, 10 ni 12. Probado en un solo teléfono.
+- Las APK de 32 bits se generan, pero nunca se han ejecutado en un dispositivo.
 - La capa Win32 cubre ventanas, GDI por software, hilos, tiempo, memoria, texto, carga de bibliotecas y audio WAV. No cubre MP3 ni MIDI.
 - `wchar_t` vale 32 bits en Android y 16 en Windows. La capa usa UTF-32, así que los textos fuera del plano básico de Unicode no llevan pares sustitutos.
 - Un proyecto reservado del corpus, que no se usó para ajustar nada, falló en su primera prueba. Es la medida honesta de lo general que es la herramienta hoy.
@@ -223,6 +224,51 @@ Lo que es de cada juego va en una carpeta aparte, con `--overlay`, sin tocar el 
 ```
 
 Límites: solo Maven, probado solo con jME 3.8.1. El código con `java.awt`, `javax.swing` o LWJGL directo hay que sustituirlo a mano. Probado con un juego 3D real con física Bullet (menú, pelea y pausa en pantalla virtual, entre 27 y 51 FPS en el teléfono de pruebas) y con el proyecto mínimo de `tests/fixtures/engine/jme`.
+
+## Compilar cualquier proyecto: `fca build`
+
+Detecta los lenguajes y sistemas de construcción de una carpeta, prueba las rutas disponibles por orden y comprueba que el resultado sea del destino pedido.
+
+```sh
+fca ecosystems PROYECTO
+fca toolchains
+fca build PROYECTO --output SALIDA --trust --run
+fca build PROYECTO --output SALIDA --trust --target x86_64-linux-musl --target windows --target wasm
+```
+
+- `--trust` permite ejecutar los scripts del proyecto (Make, Gradle, npm...). Sin él solo se compilan lenguajes que no ejecutan código propio al compilar.
+- `--online` permite descargar dependencias.
+- `--run` ejecuta el resultado: directo, con QEMU (Linux de otra arquitectura) o con WASI.
+- Se trabaja sobre una copia; la fuente no se toca. `SALIDA/report.json` guarda los intentos, los errores y los artefactos.
+- `FCA_BUILD_SLOTS` (1) limita las compilaciones simultáneas y `FCA_MIN_FREE_MB` (1200) la memoria libre que se espera antes de cada paso.
+
+`compatibility.json` dice qué funciona de verdad. `verificado` significa que el programa se ejecutó e imprimió lo esperado; `alternativa`, que el programa funciona pero lo construyó otro adaptador; `compilado`, que el binario es del destino correcto pero no se ha ejecutado. Se rehace con `fca matrix --output SALIDA`.
+
+Para añadir un ecosistema basta un archivo `.py` en una carpeta de `FCA_PLUGINS` (o un paquete con el punto de entrada `fca.adapters`) que llame a `register(Adapter(...))`; `fca/languages/classic.py` sirve de ejemplo.
+
+## Direct3D y HLSL
+
+```sh
+python -m fca engine d3d --check ./comprobacion
+python -m fca hlsl shader.hlsl --stage frag --entry main --output shader.glsl
+```
+
+`engine d3d` descarga DXVK 2.6.2 y lo compila para Android (ARM64), de modo que Direct3D 9 y 11 funcionen sobre Vulkan. Necesita `git`, `meson`, `ninja`, `glslang`, `clang`, `pkg-config` y el sysroot del NDK. `--check` además dibuja en el teléfono y lee los píxeles de vuelta (usa root). Enlazar esas bibliotecas en tu juego y empaquetarlas todavía se hace desde Python, con `build_android(..., bundle=...)` en `fca/build/android.py`.
+
+`hlsl` traduce un shader HLSL a GLSL ES con `glslang` y `spirv-cross`.
+
+Probado en un teléfono con un programa de comprobación (Direct3D 9 y 11) y con la demo de [OpenLara](https://github.com/XProger/OpenLara) sobre Direct3D 9.
+
+## APK de 32 bits
+
+```sh
+python -m fca engine arm32   # baja lo que falta del NDK, compila SDL2 y SDL2_gfx e imprime sus rutas
+python -m fca transmute ./mi-proyecto --target android-arm32 --apk ...
+```
+
+Usa en `transmute` las rutas que imprime `engine arm32`. Las APK se generan, pero **nunca se han ejecutado en un dispositivo**.
+
+Para juegos que ya traen sus propios controles táctiles, `--no-touch-buttons` evita que FCA ponga otros encima.
 
 ## Comprobar en un dispositivo
 

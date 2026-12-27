@@ -10,7 +10,7 @@ FCA (FullCode Alchemist) runs in Termux and builds ARM64 APKs from C and C++ pro
 
 ## Stay safe
 
-- Download FCA only from github.com/bainingbun-lang/Fullcode-Alchemist-V2.
+- Download FCA only from github.com/bainingbun-lang/Fullcode-Alchemist-V3.
 - Do not trust an APK that claims to be FCA.
 - Porting a project does not make it safe: only build code you trust, and check the permissions before installing.
 - FCA never asks for passwords or payments. Some optional device-testing and Winlator features use root (`su`).
@@ -40,10 +40,13 @@ All game names, art and code belong to their authors. These projects are not aff
 - **`engine`**: finds what a project is missing on Android, builds the libraries it needs and packages the APK. Also handles jMonkeyEngine (Java) games.
 - **`port`**: packages RPG Maker MV/MZ, Ren'Py and pygame games.
 - **`winbuild`**: builds a Windows `.exe` to run in Winlator, when porting is not possible.
+- **`build`**: detects the languages and build systems of a folder and builds it. [`compatibility.json`](compatibility.json) says what has actually been run.
+- **`engine d3d`** and **`hlsl`**: build [DXVK](https://github.com/doitsujin/dxvk) so Direct3D 9 and 11 run on Vulkan, and translate HLSL shaders to GLSL ES.
 
 ## What it cannot do yet
 
-- No DirectX, Direct3D or HLSL.
+- Direct3D support is partial: the DXVK libraries are built for you, but linking them into your game is still manual. No Direct3D 8, 10 or 12. Tried on one phone only.
+- 32-bit APKs (`--target android-arm32`) build, but have never been run on a device.
 - It does not port `.exe` files. You need the source code.
 - It will not port every project. Held-out test projects failed on the first try and needed generic fixes.
 - Touch and sound are not thoroughly tested on the larger ports.

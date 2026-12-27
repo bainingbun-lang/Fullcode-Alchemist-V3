@@ -1,7 +1,7 @@
 /* Forced into a build only after it failed without: no includes, so the project's feature macros still decide. */
 #pragma once
 #if defined(__ANDROID__) && !defined(__cplusplus)
-/* strverscmp as in musl (MIT): runs of digits compare as numbers */
+/* strverscmp from musl, Copyright (c) 2005-2020 Rich Felker, et al. (MIT): digit runs compare as numbers */
 static inline int strverscmp(const char *left, const char *right)
 {
     const unsigned char *l = (const unsigned char *)left, *r = (const unsigned char *)right;
