@@ -3,7 +3,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from fca.engine import jme
+from fca.engine import d3d, jme
 from fca.engine.native import survey
 from fca.engine.pipeline import port, replay
 from fca.engine.rescue import rescue
@@ -21,6 +21,9 @@ def add_engine(commands) -> None:
     again = actions.add_parser("replay", help="repeat a port from its fca.lock, without search")
     again.add_argument("lock", type=Path)
     again.add_argument("source", type=Path)
+    direct = actions.add_parser("d3d", help="build DXVK so Direct3D 9 and 11 run on Vulkan")
+    direct.add_argument("--jobs", type=int, default=2)
+    direct.add_argument("--check", type=Path, help="also render here and read the pixels back, using this folder")
     look = actions.add_parser("survey", help="configure a CMake project for Android and measure what compiles")
     look.add_argument("source", type=Path)
     look.add_argument("--output", type=Path, required=True, help="build directory outside the source; reused to resume")
@@ -49,6 +52,12 @@ def add_engine(commands) -> None:
 
 
 def run_engine(args) -> int:
+    if args.action == "d3d":
+        prefix = d3d.build(jobs=args.jobs)
+        print(prefix)
+        if args.check:
+            print(d3d.check(prefix, args.check), end="")
+        return 0
     if args.action == "jme":
         print(jme.package(args.source, args.output, application=args.app, overlay=args.overlay))
         return 0

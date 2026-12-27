@@ -7,6 +7,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from fca.rules import hlsl
 from fca.analysis.detect import analyze_project
 from fca.analysis.importer import import_project
 from fca.build.android import build_android, export_android_source_into
@@ -116,6 +117,14 @@ def main(argv=None) -> int:
     registry = commands.add_parser("renpy-template", help="register or list template APKs, one per Ren'Py version")
     registry.add_argument("action", choices=("add", "list"))
     registry.add_argument("apk", type=Path, nargs="?")
+    shader = commands.add_parser("hlsl", help="translate a Direct3D shader to GLSL ES")
+    shader.add_argument("source", type=Path)
+    shader.add_argument("--stage", choices=hlsl.STAGES, required=True)
+    shader.add_argument("--entry", default="main")
+    shader.add_argument("--version", type=int, choices=hlsl.VERSIONS, default=300)
+    shader.add_argument("--include-dir", type=Path, action="append", default=[])
+    shader.add_argument("--define", action="append", default=[])
+    shader.add_argument("--output", type=Path, help="file to write; printed when omitted")
     rpg = commands.add_parser("rpgmaker", help="package an RPG Maker MV/MZ game (www/ folder) into an APK with a WebView")
     rpg.add_argument("source", type=Path)
     rpg.add_argument("--android-jar", type=Path, required=True)
@@ -260,6 +269,14 @@ def main(argv=None) -> int:
                 if result.returncode:
                     raise ValueError(f"Could not open Winlator: {result.stderr.strip()}")
             print(target)
+            return 0
+        if args.command == "hlsl":
+            text = hlsl.translate(args.source, args.stage, args.entry, version=args.version,
+                                  include_dirs=args.include_dir, defines=args.define)
+            if args.output:
+                args.output.write_text(text)
+            else:
+                sys.stdout.write(text)
             return 0
         if args.command == "winbuild":
             exe = build_windows(args.source, output=args.output, program=args.program, sources=tuple(args.source_file),

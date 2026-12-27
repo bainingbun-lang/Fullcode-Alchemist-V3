@@ -43,7 +43,8 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
                   program: str | None = None, orientation: str | None = None,
                   extra_sources: tuple[Path, ...] = (), sources: tuple[str, ...] = (),
                   win32_shim: Path | None = None, assets_as: str | None = None, assets_cwd: str | None = None,
-                  extra_cflags: tuple[str, ...] = (), extra_ldflags: tuple[str, ...] = ()) -> Path:
+                  extra_cflags: tuple[str, ...] = (), extra_ldflags: tuple[str, ...] = (),
+                  bundle: tuple[Path, ...] = ()) -> Path:
     workspace = Path(workspace).resolve()
     output = Path(output).resolve()
     if output == workspace or workspace in output.parents:
@@ -244,11 +245,13 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
                    "--min-sdk-version", "24", "--target-sdk-version", "35", "--version-code", "1",
                    "--version-name", "1.0", "-I", str(framework_res),
                    *(("-A", str(assets_root)) if assets_dir else ())])
-    with zipfile.ZipFile(unsigned) as bundle:
-        bundle.extractall(stage)
+    with zipfile.ZipFile(unsigned) as archive:
+        archive.extractall(stage)
     (stage / "lib/arm64-v8a").mkdir(parents=True)
     shutil.copy2(sdl_library, stage / "lib/arm64-v8a/libSDL2.so")
     shutil.copy2(main_lib, stage / "lib/arm64-v8a/libmain.so")
+    for library in bundle:
+        shutil.copy2(library, stage / "lib/arm64-v8a" / Path(library).name)
     dynamic = subprocess.run(["llvm-readelf", "-d", str(sdl_library)], text=True, capture_output=True, check=False)
     if dynamic.returncode:
         raise ValueError(f"Cannot inspect SDL2 shared library: {dynamic.stderr.strip()}")
@@ -260,10 +263,10 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
     shutil.copy2(dex_dir / "classes.dex", stage / "classes.dex")
     aligned = build / "aligned.apk"
     unsigned_full = build / "unsigned-full.apk"
-    with zipfile.ZipFile(unsigned_full, "w", compression=zipfile.ZIP_STORED) as bundle:
+    with zipfile.ZipFile(unsigned_full, "w", compression=zipfile.ZIP_STORED) as archive:
         for path in sorted(stage.rglob("*")):
             if path.is_file():
-                bundle.write(path, path.relative_to(stage).as_posix())
+                archive.write(path, path.relative_to(stage).as_posix())
     run("zipalign", ["zipalign", "-f", "-p", "4", str(unsigned_full), str(aligned)])
 
     key = Path(keystore) if keystore else Path(os.environ.get("FCA_ANDROID_KEYSTORE", output / "debug.keystore"))
