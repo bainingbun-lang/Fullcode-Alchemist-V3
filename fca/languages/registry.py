@@ -181,6 +181,10 @@ def _relative(name: str, root: str) -> str:
     return name if root == "." else name[len(root) + 1:]
 
 
+_NATIVE_BUILD = {"C", "C++"}
+_HELPER_FOLDERS = {"test", "tests", "script", "scripts", "contrib", "doc", "docs", "ci", ".ci", "build", "iwyu"}
+
+
 def _build_units(tree: Tree) -> list[Unit]:
     units = []
     for adapter in (item for item in ADAPTERS.values() if item.kind == "build-system"):
@@ -205,7 +209,7 @@ def _language_units(tree: Tree, covered: list[Unit]) -> list[Unit]:
         suffixes = {suffix for language in adapter.languages for suffix in LANGUAGES.get(language, ())}
         files = []
         for name in tree.files:
-            if PurePosixPath(name).suffix.lower() not in suffixes:
+            if PurePosixPath(name).suffix.lower() not in suffixes or PurePosixPath(name).name == "Package.swift":
                 continue
             language = language_of(name)
             if any(language in unit.languages and (unit.root == "." or name.startswith(unit.root + "/"))
@@ -245,5 +249,9 @@ def detect(root: Path) -> list[list[Unit]]:
             group.append(unit)
         elif not nested:
             groups.append([unit])
-    groups += [[unit] for unit in _language_units(tree, [unit for group in groups for unit in group])]
+    found = _language_units(tree, [unit for group in groups for unit in group])
+    if any(group[0].root == "." and _NATIVE_BUILD & set(group[0].languages) for group in groups):
+        # beside a C or C++ build, what lives in these folders serves the build (tests, generators); it is not a program
+        found = [unit for unit in found if not _HELPER_FOLDERS & set(PurePosixPath(unit.root).parts)]
+    groups += [[unit] for unit in found]
     return groups

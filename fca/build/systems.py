@@ -89,9 +89,15 @@ _CMAKE_SYSTEM = {"linux": "Linux", "android": "Linux", "windows": "Windows", "ma
                  "netbsd": "NetBSD", "openbsd": "OpenBSD", "dragonfly": "DragonFly"}
 
 
-def _cmake(name: str, context: Context, *options) -> Plan:
-    build = context.out / "build"
+# also reaches the CMake runs a project starts by itself, which never see the command line
+_OLD_CMAKE = {"CMAKE_POLICY_VERSION_MINIMUM": "3.5"}
+
+
+def _cmake(name: str, context: Context, *options, makefiles: bool = False) -> Plan:
+    build = context.out / ("build-make" if makefiles else "build")
     try:
+        if makefiles:
+            raise Unavailable
         generator = ["-G", "Ninja", f"-DCMAKE_MAKE_PROGRAM={context.tool('ninja')}"]
     except Unavailable:
         generator = ["-G", "Unix Makefiles", f"-DCMAKE_MAKE_PROGRAM={context.tool('make')}"]
@@ -99,13 +105,19 @@ def _cmake(name: str, context: Context, *options) -> Plan:
     cmake = context.tool("cmake")
     return _collected(name, context,
                       step(cmake, "-S", ".", "-B", build, *generator, "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
-                           f"-DFETCHCONTENT_FULLY_DISCONNECTED={network}", *options),
-                      step(cmake, "--build", build, "--parallel", context.jobs), source=build)
+                           f"-DFETCHCONTENT_FULLY_DISCONNECTED={network}", *options, env=_OLD_CMAKE),
+                      step(cmake, "--build", build, "--parallel", context.jobs, env=_OLD_CMAKE), source=build)
 
 
 def cmake_host(context: Context, unit: Unit) -> Plan:
     context.host_only()
     return _cmake("cmake", context)
+
+
+def cmake_host_makefiles(context: Context, unit: Unit) -> Plan:
+    # old ExternalProject scripts name no outputs, which Ninja refuses and Make accepts
+    context.host_only()
+    return _cmake("cmake-makefiles", context, makefiles=True)
 
 
 def cmake_cross_dynamic(context: Context, unit: Unit) -> Plan:
@@ -137,6 +149,17 @@ def cmake_cross(context: Context, unit: Unit, static: bool = True) -> Plan:
 def make_host(context: Context, unit: Unit) -> Plan:
     context.host_only()
     return _collected("make", context, step(context.tool("make"), f"-j{context.jobs}", "-f", unit.marker))
+
+
+def make_host_android(context: Context, unit: Unit) -> Plan:
+    """The same build with the functions desktop C libraries have and Android's lacks."""
+    context.host_only()
+    if context.target.os != "android":
+        raise Unsupported("only Android lacks these functions")
+    header = Path(__file__).resolve().parents[1] / "engine/compat/fca_libc.h"
+    compiler = context.tool("clang", "cc")
+    return _collected("make-android", context, step(context.tool("make"), f"-j{context.jobs}", "-B", "-f", unit.marker,
+                                                    f"CC={compiler} -include {header}"))
 
 
 def _cross_variables(wrappers: Path) -> list[str]:
@@ -428,14 +451,20 @@ def shards(context: Context, unit: Unit) -> Plan:
                                               env={"CRYSTAL_CACHE_DIR": context.out / "cache"}))
 
 
-def _system(name: str, languages: tuple[str, ...], markers: tuple[str, ...], priority: int, *plans) -> None:
-    register(Adapter(name, "build-system", languages, plans, markers=markers, priority=priority, runs_project_code=True))
+def _system(name: str, languages: tuple[str, ...], markers: tuple[str, ...], priority: int, *plans, accepts=None) -> None:
+    register(Adapter(name, "build-system", languages, plans, markers=markers, priority=priority, runs_project_code=True,
+                     accepts=accepts))
+
+
+def _has_swift_sources(tree, manifest: str) -> bool:
+    # C libraries ship a Package.swift so Swift programs can use them; it is no program of their own
+    return any(name.endswith(".swift") and not name.endswith("Package.swift") for name in tree.files)
 
 
 _system("cargo", ("Rust",), ("Cargo.toml",), 90, cargo)
 _system("go-module", ("Go",), ("go.mod",), 90, go_module)
 _system("zig-build", ("Zig", "C", "C++"), ("build.zig",), 90, zig_build, zig_build_plain)
-_system("swiftpm", ("Swift",), ("Package.swift",), 90, swiftpm)
+_system("swiftpm", ("Swift",), ("Package.swift",), 90, swiftpm, accepts=_has_swift_sources)
 _system("dub", ("D",), ("dub.json", "dub.sdl"), 90, dub)
 _system("nimble", ("Nim",), ("*.nimble",), 90, nimble)
 _system("shards", ("Crystal",), ("shard.yml",), 90, shards)
@@ -444,14 +473,14 @@ _system("dotnet", ("C#", "F#", "Visual Basic"), ("*.sln", "*.slnx", "*.csproj", 
 _system("gradle", ("Java", "Kotlin", "Groovy", "Scala"), ("build.gradle", "build.gradle.kts", "settings.gradle", "settings.gradle.kts"),
         90, gradle)
 _system("maven", ("Java", "Kotlin", "Groovy", "Scala"), ("pom.xml",), 85, maven)
-_system("cmake", _NATIVE, ("CMakeLists.txt",), 80, cmake_host, cmake_cross, cmake_cross_dynamic)
+_system("cmake", _NATIVE, ("CMakeLists.txt",), 80, cmake_host, cmake_cross, cmake_cross_dynamic, cmake_host_makefiles)
 _system("meson", (*_NATIVE, "Rust", "D"), ("meson.build",), 75, meson_host, meson_cross)
 _system("autotools", _NATIVE, ("configure", "configure.ac", "configure.in"), 70, autotools_host, autotools_cross)
 _system("bazel", (*_NATIVE, "Java", "Go", "Rust"), ("MODULE.bazel", "WORKSPACE", "WORKSPACE.bazel"), 60, bazel)
 _system("buck2", (*_NATIVE, "Java", "Go", "Rust"), (".buckconfig",), 55, buck2)
 _system("xmake", _NATIVE, ("xmake.lua",), 50, xmake_host, xmake_cross)
 _system("scons", _NATIVE, ("SConstruct", "Sconstruct", "sconstruct"), 45, scons)
-_system("make", _NATIVE, ("GNUmakefile", "makefile", "Makefile"), 40, make_host, make_cross)
+_system("make", _NATIVE, ("GNUmakefile", "makefile", "Makefile"), 40, make_host, make_cross, make_host_android)
 _system("ninja", _NATIVE, ("build.ninja",), 35, ninja)
 _system("just", (*_NATIVE, "Rust", "Go", "Zig"), ("justfile", "Justfile", ".justfile"), 20, just)
 
