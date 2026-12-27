@@ -8,6 +8,13 @@ Hay tres caminos, y conviene saber cuál sirve para cada cosa.
 - `winbuild` genera un `.exe` de Windows con `llvm-mingw`, para abrirlo después en Winlator. No porta nada: es la salida cuando el código depende de cosas que la capa Win32 no cubre.
 - [`engine`](#el-motor-nuevo-fca-engine) es lo más nuevo: busca solo lo que le falta a un proyecto para Android, compila las bibliotecas que hagan falta y también porta juegos de Java hechos con jMonkeyEngine.
 
+## Protege tu teléfono
+
+- Descarga FCA solo de github.com/bainingbun-lang/Fullcode-Alchemist-V2.
+- Desconfía de cualquier APK que diga ser FCA.
+- Portar un proyecto no lo hace seguro: compila solo código en el que confíes y revisa los permisos antes de instalar.
+- FCA nunca pide contraseñas ni pagos. Algunas funciones opcionales de prueba en el dispositivo y de Winlator usan root (`su`).
+
 ## Ports probados en el teléfono
 
 Grabados en una pantalla virtual de Android.
@@ -241,6 +248,8 @@ Es un proyecto en marcha y la cobertura es parcial. [tests/corpus.json](tests/co
 
 ## Licencia
 
-MIT. Ver [LICENSE](LICENSE).
+Copyright (c) 2026 bainingbun-lang. FCA es [GPL-3.0](LICENSE): puedes usarlo, cambiarlo y venderlo, pero si lo repartes debes compartir el código con la misma licencia y conservar esta mención.
+
+El código que FCA mete en tus apps (`runtime/`, `fca/engine/compat/`, `fca/engine/jmert/` y el código generado) es [MIT](LICENSE-MIT), para que las apps portadas no estén obligadas a usar GPL.
 
 #FullCodeAlchemist #Termux #Android #ARM64 #SDL2 #GameDev #Win32 #Porting #OpenSource

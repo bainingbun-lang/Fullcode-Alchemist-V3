@@ -8,6 +8,13 @@ FCA (FullCode Alchemist) runs in Termux and builds ARM64 APKs from C and C++ pro
 
 ![LinCity-NG running on Android](docs/media/lincityng.gif)
 
+## Stay safe
+
+- Download FCA only from github.com/bainingbun-lang/Fullcode-Alchemist-V2.
+- Do not trust an APK that claims to be FCA.
+- Porting a project does not make it safe: only build code you trust, and check the permissions before installing.
+- FCA never asks for passwords or payments. Some optional device-testing and Winlator features use root (`su`).
+
 ## Ports running on a real phone
 
 Recorded on an Android virtual display.
@@ -65,4 +72,6 @@ This is a work in progress. Tried it on a project? Open an issue with what broke
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Copyright (c) 2026 bainingbun-lang. FCA is [GPL-3.0](LICENSE): you may use, change and sell it, but if you distribute it you must share the source under the same license and keep this credit.
+
+The code FCA puts inside your apps (`runtime/`, `fca/engine/compat/`, `fca/engine/jmert/` and generated code) is [MIT](LICENSE-MIT), so ported apps are not forced to use GPL.
