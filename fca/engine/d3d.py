@@ -109,6 +109,32 @@ def build(deps: Path | None = None, jobs: int = 2) -> Path:
     return prefix
 
 
+def compile_dxbc(source: Path, output: Path, *, entry: str, profile: str, name: str, defines=()) -> Path:
+    """HLSL to Direct3D bytecode in a C header, for projects that run fxc while they build."""
+    source, output = Path(source).resolve(), Path(output).resolve()
+    mingw = Path(os.environ.get("PREFIX", "/usr")) / "opt/llvm-mingw-w64/bin/aarch64-w64-mingw32-clang"
+    wine = Path(os.environ.get("PREFIX", "/usr")) / "opt/hangover-wine/bin/wine"
+    if not mingw.is_file() or not wine.is_file():
+        raise ValueError("compiling Direct3D shaders needs llvm-mingw and hangover-wine")
+    tool = Path(os.environ.get("FCA_CACHE", Path.home() / ".cache/fca")) / "fxc.exe"
+    if not tool.is_file():
+        tool.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([str(mingw), "-municode", str(SMOKE.with_name("fxc.c")), "-o", str(tool), "-ld3dcompiler_47"],
+                       check=True)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.unlink(missing_ok=True)
+    # wineserver outlives the command and would keep a pipe open for ever, so the messages go to a file
+    log = output.with_suffix(".log")
+    with log.open("w") as stream:
+        result = subprocess.run([str(wine), str(tool), source.name, entry, profile, str(output), name, *defines],
+                                cwd=source.parent, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, timeout=600,
+                                env={**os.environ, "WINEDEBUG": "-all"})
+    if result.returncode or not output.is_file():
+        raise ValueError(f"cannot compile {source.name} ({profile}):\n{log.read_text(errors='replace')[-2000:]}")
+    log.unlink()
+    return output
+
+
 def run_app(apk: Path, package: str, evidence: Path, seconds: int = 12) -> tuple[str, bool]:
     """Installs the check, runs it on its own virtual display, and returns its result file and whether it survived."""
     from fca.engine.device import VirtualDisplay, _foreground, _su, _text
