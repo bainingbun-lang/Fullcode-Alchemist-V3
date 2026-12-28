@@ -49,6 +49,11 @@ set(CMAKE_SYSTEM_LIBRARY_PATH /usr/lib/${FCA_TRIPLE}/${FCA_API} /usr/lib/${FCA_T
 
 # appended: a dependency build passes its own roots, which must survive
 list(APPEND CMAKE_FIND_ROOT_PATH ${FCA_PREFIXES})
+# desktop projects use headers they never link to, because there everything lives in /usr/include
+foreach(_fca_prefix IN LISTS FCA_PREFIXES)
+  list(APPEND CMAKE_C_STANDARD_INCLUDE_DIRECTORIES "${_fca_prefix}/include")
+  list(APPEND CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES "${_fca_prefix}/include")
+endforeach()
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY BOTH)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE BOTH)

@@ -17,9 +17,9 @@ _BOOST = ("system;asio;crc;variant;variant2;optional;pool;multi_index;intrusive;
 
 
 def _github(name: str, tag: str, *settings: str, commands: tuple[str, ...] = (), archive: str = "",
-            url: str = "") -> dict:
+            url: str = "", needs: tuple[str, ...] = ()) -> dict:
     return {"url": url or f"https://github.com/{name}.git", "tag": tag, "settings": (*_STATIC, *settings),
-            "commands": commands, "archive": archive}
+            "commands": commands, "archive": archive, "needs": needs}
 
 
 # commands are for libraries without CMake; {cc}, {cxx} and {prefix} are filled in and they run in the sources
@@ -29,6 +29,15 @@ RECIPES = {
                           "SDLIMAGE_JXL=OFF", "SDLIMAGE_TIF=OFF", "SDLIMAGE_WEBP=OFF"),
     "sdl3_ttf": _github("libsdl-org/SDL_ttf", "release-3.2.2", "SDLTTF_VENDORED=OFF", "SDLTTF_SAMPLES=OFF", "SDLTTF_HARFBUZZ=OFF",
                         "SDLTTF_PLUTOSVG=OFF"),
+    "sdl3_mixer": _github("libsdl-org/SDL_mixer", "release-3.2.6", "SDLMIXER_VENDORED=OFF", "SDLMIXER_DEPS_SHARED=OFF",
+                          "SDLMIXER_TESTS=OFF", "SDLMIXER_EXAMPLES=OFF", "SDLMIXER_VORBIS_VORBISFILE=OFF",
+                          "SDLMIXER_FLAC_LIBFLAC=OFF", "SDLMIXER_OPUS=OFF", "SDLMIXER_MP3_MPG123=OFF",
+                          "SDLMIXER_MOD=OFF", "SDLMIXER_MIDI=OFF", "SDLMIXER_WAVPACK=OFF", "SDLMIXER_GME=OFF"),
+    "libxml2": _github("GNOME/libxml2", "v2.15.4", "LIBXML2_WITH_PYTHON=OFF", "LIBXML2_WITH_TESTS=OFF",
+                       "LIBXML2_WITH_PROGRAMS=OFF", "LIBXML2_WITH_ICONV=OFF"),
+    # meson only, and projects look for it through a package configuration file, which is written here
+    "libxml++-5.0": _github("libxmlplusplus/libxmlplusplus", "5.6.1", commands=(
+        'python3 "' + str(Path(__file__).with_name("compat") / "libxmlxx.py") + '" "{prefix}" "{cxx}"',), needs=("libxml2",)),
     "png": _github("pnggroup/libpng", "v1.6.59", "PNG_SHARED=OFF", "PNG_TESTS=OFF", "PNG_TOOLS=OFF"),
     "physfs": _github("icculus/physfs", "release-3.2.0", "PHYSFS_BUILD_SHARED=OFF", "PHYSFS_BUILD_TEST=OFF"),
     "fmt": _github("fmtlib/fmt", "12.2.1", "FMT_TEST=OFF"),
@@ -121,6 +130,8 @@ def build(name: str, sysroot: Path, configuration) -> Path:
     prefix, done = root / "prefix", root / "installed"
     if done.is_file():
         return prefix
+    for needed in recipe["needs"]:
+        build(needed, sysroot, configuration)
     source = sources(name, root)
     with (root / "recipe.log").open("w") as log:
         def run(command, **options) -> None:
