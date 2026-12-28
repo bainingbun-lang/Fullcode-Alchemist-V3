@@ -27,6 +27,10 @@ Recorded on an Android virtual display.
 | [Audacity](https://github.com/audacity/audacity) | GPL | Interface and menus, no audio shown |
 | [OpenTTD](https://github.com/OpenTTD/OpenTTD) | GPL | Main menu with the background game |
 
+![SuperTux build and gameplay](docs/media/supertux-demo.gif)
+
+**SuperTux, from source to gameplay** (build log sped up, 13 min 42 s in real time). [Watch with sound](docs/media/supertux-demo.mp4). SuperTux is by the [SuperTux team](https://github.com/SuperTux/supertux).
+
 ![SuperTux](docs/media/supertux.gif)
 ![Neverball](docs/media/neverball.gif)
 ![Audacity](docs/media/audacity.gif)
