@@ -78,3 +78,31 @@ This is a work in progress. Tried it on a project? Open an issue with what broke
 Copyright (c) 2026 bainingbun-lang. FCA is [GPL-3.0](LICENSE): you may use, change and sell it, but if you distribute it you must share the source under the same license and keep this credit.
 
 The code FCA puts inside your apps (`runtime/`, `fca/engine/compat/`, `fca/engine/jmert/` and generated code) is [MIT](LICENSE-MIT), so ported apps are not forced to use GPL.
+
+## Support the project
+
+Crypto donations. Use the address that matches your network; funds sent on another one may be lost.
+
+**Ethereum, BNB Smart Chain (BEP20), Polygon, Arbitrum, Base**
+
+```
+0xdD601de7bf1567D0CECB31A40Ea2c6Fd6023E23a
+```
+
+**Bitcoin**
+
+```
+bc1qs3xcglxgujvxr6hpfj4fkjn7h0skl3ra0hrpqj
+```
+
+**Solana**
+
+```
+HNg5o827Ai8MagUHEJbQDnpX6rFAtEDYCjW3GpBFrJBv
+```
+
+**TRON (TRC20)**
+
+```
+TXRXrdLDYvpTRQZyuGKjppzEj57ZTJnZW3
+```
