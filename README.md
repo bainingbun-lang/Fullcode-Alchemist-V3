@@ -26,6 +26,7 @@ Recorded on an Android virtual display.
 | [Neverball](https://github.com/Neverball/neverball) | GPL | Main menu |
 | [Audacity](https://github.com/audacity/audacity) | GPL | Interface and menus, no audio shown |
 | [OpenTTD](https://github.com/OpenTTD/OpenTTD) | GPL | Main menu with the background game |
+| [Endless Sky](https://github.com/endless-sky/endless-sky) | GPL | Still screens: menu and new game intro. No on-screen keyboard; gameplay and sound untested |
 
 ![SuperTux build and gameplay](docs/media/supertux-demo.gif)
 
@@ -35,6 +36,7 @@ Recorded on an Android virtual display.
 ![Neverball](docs/media/neverball.gif)
 ![Audacity](docs/media/audacity.gif)
 ![OpenTTD](docs/media/openttd.gif)
+![Endless Sky](docs/media/endless-sky.gif)
 
 All game names, art and code belong to their authors. These projects are not affiliated with FCA.
 

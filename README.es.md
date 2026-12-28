@@ -26,6 +26,7 @@ Grabados en una pantalla virtual de Android.
 | Neverball | Menú principal con el nivel de fondo |
 | Audacity | Interfaz y menús; el audio no se muestra |
 | OpenTTD | Menú principal con la partida de fondo |
+| Endless Sky | Pantallas fijas: menú e inicio de partida. Sin teclado en pantalla; partida y sonido sin probar |
 
 ![LinCity-NG en Android](docs/media/lincityng.gif)
 ![Compilación y juego de SuperTux](docs/media/supertux-demo.gif)
@@ -36,6 +37,7 @@ Grabados en una pantalla virtual de Android.
 ![Neverball en Android](docs/media/neverball.gif)
 ![Audacity en Android](docs/media/audacity.gif)
 ![OpenTTD en Android](docs/media/openttd.gif)
+![Endless Sky en Android](docs/media/endless-sky.gif)
 
 ## Qué funciona hoy
 
