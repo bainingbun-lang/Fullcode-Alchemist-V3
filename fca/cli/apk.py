@@ -1,0 +1,116 @@
+"""One command from source code to APK: recognise the project and hand it to the packager that handles it."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+from pathlib import Path
+
+from fca.analysis.importer import import_project
+from fca.build.gradle import build_gradle
+from fca.engine import jme
+from fca.engine.native import survey
+from fca.engine.pipeline import port
+from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
+
+_GRADLE = ("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts")
+_NATIVE = {".c", ".cc", ".cpp", ".cxx", ".vcxproj"}
+
+
+def add_apk(commands) -> None:
+    make = commands.add_parser("apk", help="detect the kind of project and build its Android APK")
+    make.add_argument("source", type=Path)
+    make.add_argument("--output", type=Path, required=True, help="directory outside the source; new for C/C++ ports")
+    make.add_argument("--trust", action="store_true", help="run the project's build scripts")
+    make.add_argument("--online", action="store_true", help="Gradle only: allow downloading dependencies")
+    make.add_argument("--jobs", type=int, default=2)
+    make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
+
+
+def _contains(source: Path, name: str, pattern: str) -> bool:
+    return any(re.search(pattern, path.read_text(errors="replace")) for path in source.rglob(name) if path.is_file())
+
+
+def choose(source: Path) -> str:
+    engine = detect_engine(source)
+    if engine:
+        return engine["engine"]
+    if any((source / name).is_file() for name in _GRADLE):
+        return "gradle"
+    if _contains(source, "pom.xml", r"org\.jmonkeyengine"):
+        return "jme"
+    if _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*(SDL3|Qt6)\b"):
+        return "survey"
+    if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
+        return "port"
+    raise ValueError("no APK route for this project: see 'fca build' to compile it without packaging")
+
+
+def jme_application(source: Path) -> str:
+    found = []
+    for path in sorted(source.rglob("*.java")):
+        text = path.read_text(errors="replace")
+        name = re.search(r"class\s+(\w+)\s+extends\s+SimpleApplication\b", text)
+        if name:
+            package = re.search(r"^\s*package\s+([\w.]+)\s*;", text, re.M)
+            found.append(f"{package[1]}.{name[1]}" if package else name[1])
+    if len(found) != 1:
+        raise ValueError(f"expected one SimpleApplication class, found {found or 'none'}: use 'fca engine jme --app'")
+    return found[0]
+
+
+def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None) -> Path:
+    source, output = Path(source).resolve(), Path(output).resolve()
+    if not source.is_dir():
+        raise ValueError(f"not a directory: {source}")
+    if output == source or output.is_relative_to(source) or source.is_relative_to(output):
+        raise ValueError("--output must be outside the source")
+    route = choose(source)
+    print(f"route: {route}")
+    if route in ("gradle", "survey") and not trust:
+        raise ValueError("this project runs its own build scripts: pass --trust")
+    if route == "pygame":
+        raise ValueError("pygame needs its runtime first: 'fca pygame-runtime', then 'fca pygame' (see the README)")
+    if route in ("renpy", "rpgmaker"):
+        # these two packagers take the APK file, not a folder
+        output.mkdir(parents=True, exist_ok=True)
+        apk = output / f"{(renpy if route == 'renpy' else rpgmaker).slug(source.name)}.apk"
+        if route == "renpy":
+            apk = renpy.package(source, None, None, apk, None, None, version=engine_version)
+            print(renpy.provision_commands(apk, "org.fca.renpy." + renpy.slug(source.name)))
+            return apk
+        jar = find_android_jar()
+        if jar is None:
+            raise ValueError("android.jar not found: set ANDROID_JAR or ANDROID_HOME")
+        return rpgmaker.package(source, jar, apk, None, None)
+    if route == "gradle":
+        # build_gradle edits the project it is given, so it gets a copy
+        copy = output / "gradle-project"
+        if copy.exists():
+            raise ValueError(f"output already used: {copy}")
+        sdk = os.environ.get("ANDROID_HOME")
+        import_project(source, copy, None)
+        try:
+            return build_gradle(copy, output=output, online=online, sdk=Path(sdk) if sdk else None)
+        except Exception:
+            shutil.rmtree(copy, ignore_errors=True)
+            raise
+    if route == "jme":
+        return jme.package(source, output, application=jme_application(source))
+    if route == "survey":
+        report = survey(source, output, jobs=jobs, apk=True)
+        if not report.get("apk"):
+            raise ValueError(f"no APK: CMake did not configure, see {output / 'survey.json'}")
+        return Path(report["apk"])
+    report = port(source, output, trust=trust)
+    if not report["apk"]:
+        for gap in report["unsolved"][:10]:
+            print(f"unsolved {gap['kind']} {gap['file']}:{gap['line']} {gap['message']}")
+        raise ValueError(f"no APK: {report['reason']}; see {output / 'report.json'}")
+    return Path(report["apk"])
+
+
+def run_apk(args) -> int:
+    print(make_apk(args.source, args.output, trust=args.trust, online=args.online, jobs=args.jobs,
+                   engine_version=args.engine_version))
+    return 0

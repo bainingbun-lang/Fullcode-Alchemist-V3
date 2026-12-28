@@ -20,4 +20,5 @@ def find_android_jar() -> Path | None:
     candidates = [Path(os.environ["ANDROID_JAR"])] if os.environ.get("ANDROID_JAR") else []
     sdk = Path(os.environ.get("ANDROID_HOME", Path.home() / "Android" / "Sdk"))
     candidates += sorted(sdk.glob("platforms/android-*/android.jar"), reverse=True)
+    candidates.append(Path(os.environ.get("FCA_DEPS", Path.home() / "fca-deps")) / "android.jar")
     return next((path for path in candidates if path.is_file()), None)

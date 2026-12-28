@@ -74,6 +74,14 @@ python -m unittest discover -s tests
 
 Necesita Python 3.10 o posterior. Devuelve JSON con los archivos C y C++, los objetivos de CMake, las dependencias, las teclas SDL y un apartado `features` con lo que encuentran los detectores (audio, red, mando, Win32, DirectX, Makefile, Gradle, Meson, .csproj, .vcxproj, Pygame, Swing y otros). No ejecuta los scripts de compilación del proyecto. Con `python -m pip install .` queda el comando `fca`.
 
+## Una sola orden: `fca apk`
+
+```sh
+python -m fca apk ./mi-proyecto --output ./salida --trust
+```
+
+Reconoce el proyecto y usa la ruta que le toca: Ren'Py (`--engine-version` si el juego no trae la carpeta `renpy/`), RPG Maker, Gradle (necesita el Android SDK), jMonkeyEngine, CMake con SDL3 o Qt, y C/C++ con `engine port` (ahí la salida debe ser nueva). pygame sigue con sus dos órdenes. Las opciones finas siguen en cada orden propia.
+
 ## Generar una APK
 
 Hacen falta Clang de Termux, un sysroot del NDK para ARM64, el `android.jar` de la API 35, SDL2 y SDL2_gfx compilados para Android, y `javac`, `d8`, `aapt2`, `zipalign` y `apksigner`.

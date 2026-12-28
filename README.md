@@ -40,6 +40,7 @@ All game names, art and code belong to their authors. These projects are not aff
 
 ## What it can do
 
+- **`apk`**: one command from source to APK. It recognises the project (Ren'Py, RPG Maker, Gradle, jMonkeyEngine, CMake with SDL3 or Qt, C/C++) and runs the matching route: `python -m fca apk PROJECT --output out --trust`. The Gradle route needs an Android SDK; pygame still uses its two commands.
 - **`transmute`**: C/C++ with SDL2 and OpenGL ES (CMake or Makefile) to APK, with on-screen touch buttons. Small Win32 programs work through a built-in Win32 layer on top of SDL2.
 - **`engine`**: finds what a project is missing on Android, builds the libraries it needs and packages the APK. Also handles jMonkeyEngine (Java) games.
 - **`port`**: packages RPG Maker MV/MZ, Ren'Py and pygame games.

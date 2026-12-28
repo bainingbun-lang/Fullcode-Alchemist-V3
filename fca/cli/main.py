@@ -17,6 +17,7 @@ from fca.build.windows import build_windows
 from fca.build import winlator
 from fca.engine.cli import add_engine, run_engine
 from fca.engines import detect_engine, find_android_jar, pygame, renpy, rpgmaker
+from fca.cli.apk import add_apk, run_apk
 from fca.cli.corpus import DEFAULT_CORPUS, read_build_args, run_corpus, summarize
 from fca.cli.universal import COMMANDS, add_universal, run_universal
 from fca.verify.android import read_report, verify_android
@@ -169,11 +170,14 @@ def main(argv=None) -> int:
     transmute.add_argument("--ignore-unmapped-keys", action="store_true", help="build even if the code uses keys without a touch control")
     add_engine(commands)
     add_universal(commands)
+    add_apk(commands)
     args = parser.parse_args(argv)
 
     try:
         if args.command in COMMANDS:
             return run_universal(args)
+        if args.command == "apk":
+            return run_apk(args)
         if args.command == "engine":
             return run_engine(args)
         if args.command == "gradle":
