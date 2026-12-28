@@ -329,6 +329,7 @@ def _manifest_xml(package: str, label: str, permissions_xml: str, orientation: s
     game_filter = "" if launcher else f"\n      {intent}"
     launcher_activity = (
         f'\n    <activity android:name="{package}.FcaLauncherActivity" android:screenOrientation="{orientation}" '
+        f'android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density" '
         f'android:exported="true">\n      {intent}\n    </activity>'
         if launcher else ""
     )

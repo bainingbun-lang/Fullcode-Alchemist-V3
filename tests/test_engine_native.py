@@ -64,6 +64,27 @@ class NativeTest(unittest.TestCase):
                          ["clang++", "a.o", "-o", "libmain.so", "/p/libSDL3.so", "e.o", "-shared",
                           "-Wl,-Bsymbolic", "-llog"])
 
+    def test_game_wins_over_a_tool_and_project_malloc_header_keeps_the_system_one(self):
+        lines = (": && clang++ -pie a.o b.o d.o -o game -L/p -lSDL3 && :\n"
+                 ": && clang++ -pie c.o -o extract -L/p -lSDL3 && :\n")
+        with mock.patch.object(sdlapk.subprocess, "run",
+                               return_value=subprocess.CompletedProcess([], 0, stdout=lines)):
+            self.assertIn("game", sdlapk.link_command(self.root))
+        (self.root / "src").mkdir()
+        (self.root / "src/malloc.h").write_text("#include <stdlib.h>\n")
+        target, changed = native.prepare_source(self.root / "src", self.root / "work")
+        self.assertIn("#include_next <malloc.h>", (target / "malloc.h").read_text())
+        self.assertEqual(changed, ["malloc-shim:malloc.h"])
+        self.assertEqual(native.recipes.missing("Could not find SDL3_INCLUDE using the following files"), ["sdl3"])
+
+    def test_sdl_entry_and_launcher_take_env_and_a_game_folder(self):
+        self.assertIn('setenv("A", "1", 1);\n    return main', sdlapk.entry_source(("A=1",)))
+        self.assertIn("ACTION_OPEN_DOCUMENT_TREE", sdlapk.launcher_source("org.fca.g", "game.exe"))
+        self.assertNotIn("ACTION_OPEN_DOCUMENT_TREE", sdlapk.launcher_source("org.fca.g"))
+        with self.assertRaises(ValueError):
+            sdlapk.entry_source(("broken",))
+        self.assertIn('"\\042\\303\\261"', sdlapk.entry_source(('B="\u00f1',)))
+
     def test_missing_packages_are_read_from_every_way_cmake_reports_them(self):
         log = ('Package "PhysFS" couldn\'t be found with pkg-config\nCould NOT find Botan (missing: x)\n'
                "Package LibtorrentRasterbar >= 1.2.19 not found with CMake\nCould NOT find Mystery")

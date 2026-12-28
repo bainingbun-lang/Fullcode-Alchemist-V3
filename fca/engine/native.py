@@ -87,6 +87,14 @@ def prepare_source(source: Path, output: Path) -> tuple[Path, list[str]]:
             if fixed != data:
                 path.write_bytes(fixed)
                 changed.append(f"host-include:{path.relative_to(target).as_posix()}")
+    # bionic's <stdlib.h> takes malloc from <malloc.h>, which a project's stand-in of that name would hide
+    for path in sorted(target.rglob("malloc.h")):
+        if path.is_symlink() or not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"<stdlib.h>" in data and b"include_next" not in data:
+            path.write_bytes(b"#ifdef __ANDROID__\n#include_next <malloc.h>\n#endif\n" + data)
+            changed.append(f"malloc-shim:{path.relative_to(target).as_posix()}")
     return target, changed
 
 
@@ -308,7 +316,8 @@ _USES_SDL2 = re.compile(r"(?i)find_package\s*\(\s*SDL2\b")
 
 
 def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: tuple[str, ...] = (), jobs: int = 2,
-           resume: bool = False, apk: bool = False, data: tuple[Path, ...] = ()) -> dict:
+           resume: bool = False, apk: bool = False, data: tuple[Path, ...] = (), touch: Path | None = None,
+           env: tuple[str, ...] = (), marker: str | None = None) -> dict:
     source, output = Path(source).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
     source, transforms = prepare_source(source, output)
@@ -340,7 +349,7 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
     if apk and report["configured"]:
         cache = (output / "build/CMakeCache.txt").read_text(errors="replace")
         qt_app = re.search(r"^Qt6Core_DIR:", cache, re.M)
-        extra = () if qt_app else (data,)
+        extra = () if qt_app else (data, touch, env, marker)
         report["apk"] = str((qtapk if qt_app else sdlapk).package(output / "build", output, sysroot, *extra))
         saved.write_text(json.dumps(report, indent=2) + "\n")
     return report

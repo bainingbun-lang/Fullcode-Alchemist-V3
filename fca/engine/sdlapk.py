@@ -11,6 +11,108 @@ from fca.build.android import _LAUNCHER_TEMPLATE, _manifest_xml, _stdio_log_sour
 from fca.engine import qtapk
 
 # the activity loads libmain.so and calls SDL_main; desktop programs read their data from the current folder
+# SDL cannot open a folder picker on Android, so the launcher asks for the game's folder and copies it in
+_IMPORT = """
+    private boolean imported() {
+        return new File(getFilesDir(), "fca-import.listo").isFile();
+    }
+
+    private void pick() {
+        status.setText("Elige la carpeta del juego (la que tiene @MARKER@)");
+        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 1);
+    }
+
+    @Override protected void onActivityResult(int request, int result, final Intent data) {
+        if (result != RESULT_OK || data == null) { finish(); return; }
+        status.setText("Copiando el juego...");
+        new Thread(() -> {
+            try {
+                File root = new File(getFilesDir(), "fca-data");
+                android.net.Uri tree = data.getData();
+                String id = android.provider.DocumentsContract.getTreeDocumentId(tree);
+                if (holdsMarker(tree, id)) {
+                    copyTree(tree, id, root);
+                    write(new File(getFilesDir(), "fca-import.listo"), "@MARKER@");
+                }
+                prepare();
+            } catch (Exception error) {
+                runOnUiThread(() -> status.setText("No se pudo copiar el juego: " + error));
+            }
+        }).start();
+    }
+
+    private android.database.Cursor list(android.net.Uri tree, String id) throws IOException {
+        String[] columns = {"document_id", "_display_name", "mime_type"};
+        android.net.Uri children = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, id);
+        android.database.Cursor cursor = getContentResolver().query(children, columns, null, null, null);
+        if (cursor == null) throw new IOException("no se puede leer la carpeta");
+        return cursor;
+    }
+
+    private boolean holdsMarker(android.net.Uri tree, String id) throws IOException {
+        try (android.database.Cursor cursor = list(tree, id)) {
+            while (cursor.moveToNext())
+                if (cursor.getString(1).equalsIgnoreCase("@MARKER@")
+                        && !android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2)))
+                    return true;
+        }
+        return false;
+    }
+
+    private void copyTree(android.net.Uri tree, String id, File target) throws IOException {
+        target.mkdirs();
+        try (android.database.Cursor cursor = list(tree, id)) {
+            while (cursor.moveToNext()) {
+                String name = cursor.getString(1);
+                if (name.contains("/") || name.equals("..")) continue;
+                File file = new File(target, name);
+                if (android.provider.DocumentsContract.Document.MIME_TYPE_DIR.equals(cursor.getString(2))) {
+                    copyTree(tree, cursor.getString(0), file);
+                    continue;
+                }
+                android.net.Uri uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0));
+                try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(file)) {
+                    byte[] buffer = new byte[65536];
+                    for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+                }
+            }
+        }
+    }
+"""
+
+
+def launcher_source(package: str, marker: str | None = None) -> str:
+    text = _LAUNCHER_TEMPLATE.replace("@PACKAGE@", package).replace("@ENV@", "FCA_DATA")
+    if not marker:
+        return text
+    if not re.fullmatch(r"[\w .()-]+", marker):
+        raise ValueError(f"--import-data takes a file name, not {marker!r}")
+    start = "    private void prepare() {"
+    ready = "            Os.setenv("
+    if start not in text or ready not in text:
+        raise ValueError("the launcher template changed: --import-data no longer applies")
+    text = text.replace(start, _IMPORT.replace("@MARKER@", marker) + "\n" + start, 1)
+    return text.replace(ready, "            if (!imported()) {\n                runOnUiThread(() -> pick());\n"
+                                "                return;\n            }\n" + ready, 1)
+
+
+def _c_string(text: str) -> str:
+    if "\0" in text:
+        raise ValueError("--env values cannot hold a NUL")
+    return '"' + "".join(chr(byte) if 32 <= byte < 127 and chr(byte) not in '"\\?' else f"\\{byte:03o}"
+                         for byte in text.encode()) + '"'
+
+
+def entry_source(env: tuple[str, ...] = ()) -> str:
+    lines = ""
+    for item in env:
+        name, separator, value = item.partition("=")
+        if not separator or not re.fullmatch(r"[A-Za-z_]\w*", name):
+            raise ValueError(f"--env takes NAME=VALUE, not {item!r}")
+        lines += f"    setenv({_c_string(name)}, {_c_string(value)}, 1);\n"
+    return _ENTRY.replace("    return main(argc, argv);", lines + "    return main(argc, argv);")
+
+
 _ENTRY = """#include <stdlib.h>
 #include <unistd.h>
 int main(int, char **);
@@ -32,13 +134,37 @@ def link_command(build: Path, library: str = "libSDL") -> list[str]:
     found = {}
     for line in commands:
         words = shlex.split(line.removeprefix(": && ").split(" && ")[0])
-        if " -pie " in line and library in line and "-o" in words:
+        uses = library in line or library == "libSDL" and any(re.fullmatch(r"-lSDL[23]", word) for word in words)
+        if " -pie " in line and uses and "-o" in words:
             name = words[words.index("-o") + 1]
             if not re.search(r"tests?$", name, re.I):
                 found[name] = words
+    if len(found) > 1:
+        # the game is far bigger than the tools shipped next to it
+        size = {name: sum(word.endswith(".o") for word in words) for name, words in found.items()}
+        first, second = sorted(size.values(), reverse=True)[:2]
+        if first > 2 * second:
+            found = {name: words for name, words in found.items() if size[name] == first}
     if len(found) != 1:
         raise ValueError(f"expected one executable using {library}, found {sorted(found) or 'none'}")
     return next(iter(found.values()))
+
+
+def _search_folders(build: Path, words: list[str]) -> list[Path]:
+    paths = [word[2:] or following for word, following in zip(words, words[1:] + [""]) if word.startswith("-L")]
+    return [(build / path).resolve() for path in paths if path]
+
+
+def _sdl_library(build: Path, words: list[str]) -> Path:
+    for word in words:
+        if re.search(r"libSDL[23](-2\.0)?\.so", word):
+            return build / word
+    for word in words:
+        if re.fullmatch(r"-lSDL[23]", word):
+            for folder in _search_folders(build, words):
+                if (folder / f"lib{word[2:]}.so").is_file():
+                    return folder / f"lib{word[2:]}.so"
+    raise ValueError("the SDL library of the link was not found")
 
 
 def _mentions(folder: Path, text: bytes) -> bool:
@@ -83,8 +209,11 @@ def data_folder(stage: Path) -> Path:
     return found[0] if found else stage
 
 
-def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = ()) -> Path:
+def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (), touch: Path | None = None,
+            env: tuple[str, ...] = (), marker: str | None = None) -> Path:
     library = android_library(build)
+    if library and (env or marker):
+        raise ValueError("--env and --import-data only apply to projects FCA links itself")
     if library:
         words, name = [], library.stem.removeprefix("lib")
         sdl = next(build.rglob("CMakeCache.txt")).read_text(errors="replace")
@@ -93,7 +222,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     else:
         words = link_command(build)
         name = Path(words[words.index("-o") + 1]).name
-        sdl = next(Path(word) for word in words if re.search(r"libSDL[23](-2\.0)?\.so", word))
+        sdl = _sdl_library(build, words)
     sdl = sdl.resolve()
     java = sdl.parents[2] / "src/android-project/app/src/main/java"
     if not java.is_dir():
@@ -114,10 +243,20 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
         stem = library.stem.removeprefix("lib")
         overrides = (f'\n    @Override protected String[] getLibraries() {{ return new String[] {{"{sdl.stem.removeprefix('lib').split('-')[0]}", "{stem}"}}; }}'
                      f'\n    @Override protected String getMainSharedObject() {{ return "{library.name}"; }}\n')
+    if touch:
+        overrides += (
+            "\n    @Override protected void onCreate(android.os.Bundle state) {\n"
+            "        super.onCreate(state);\n"
+            "        if (mSurface != null) addContentView(new FcaTouchPad(this, mSurface),\n"
+            "                new android.view.ViewGroup.LayoutParams(-1, -1));\n    }\n")
+        pad = (Path(__file__).parent / "jmert/org/fca/jme/FcaTouchPad.java").read_text()
+        pad = pad.replace("key = code == KeyEvent.KEYCODE_ESCAPE ? KeyEvent.KEYCODE_BACK : code;", "key = code;")
+        (package_dir / "FcaTouchPad.java").write_text(pad.replace("package org.fca.jme;", f"package {identifier};"))
+        shutil.copy2(touch, assets / "fca-touch.json")
     (package_dir / "FcaSDLActivity.java").write_text(
         f"package {identifier};\npublic class FcaSDLActivity extends {base} {{{overrides}}}\n")
     (package_dir / "FcaLauncherActivity.java").write_text(
-        _LAUNCHER_TEMPLATE.replace("@PACKAGE@", identifier).replace("@ENV@", "FCA_DATA"))
+        launcher_source(identifier, marker))
 
     stage = output / "stage"
     shutil.rmtree(stage, ignore_errors=True)
@@ -133,7 +272,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 shutil.make_archive(str(assets / "data"), "zip", output / "source/data")
         else:
             objects = []
-            for stem, source in (("fca_entry", _ENTRY), ("fca_log", _stdio_log_source())):
+            for stem, source in (("fca_entry", entry_source(env)), ("fca_log", _stdio_log_source())):
                 (project / f"{stem}.c").write_text(source)
                 objects.append(str(project / f"{stem}.o"))
                 run("clang", "--target=aarch64-linux-android28", f"--sysroot={sysroot}", "-fPIC", "-O2", "-c",
@@ -147,6 +286,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
         shutil.copy2(sdl, native)
         # SDL's satellite libraries are installed apart from it, each in its own prefix
         linked = {Path(word).parent for word in words if word.endswith(".so") and Path(word).is_absolute()}
+        linked |= {folder for folder in _search_folders(build, words)
+                   if folder.is_dir() and not folder.is_relative_to(sysroot.resolve())
+                   and folder.name != "bionic"}
         for folder in (sdl.parent, *sorted(linked - {sdl.parent})):
             qtapk.bundle_needed(native, folder)
         shutil.copy2(sysroot / "usr/lib/aarch64-linux-android/libc++_shared.so", native)

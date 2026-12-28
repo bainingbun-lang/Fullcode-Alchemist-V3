@@ -129,7 +129,7 @@ _MISSING = tuple(map(re.compile, (
     r"No package '([\w.+-]+)' found",
     r"cmake_pkg_config Could not find pkg-config: '([\w.+-]+)'",
     r"(\w+?)_(?:INCLUDE_DIR|LIB)\w*(?: \(ADVANCED\))?\n\s+(?:used as include directory|linked by target)",
-    r"Could not find ([A-Za-z0-9]+)_(?:INCLUDE_DIR|LIBRAR)\w* using",
+    r"Could not find ([A-Za-z0-9]+)_(?:INCLUDE|LIBRAR)\w* using",
     r"Could not find \w+ using the following names: ([\w.+-]+)",
 )))
 

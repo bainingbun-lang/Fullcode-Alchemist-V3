@@ -26,6 +26,10 @@ def add_apk(commands) -> None:
     make.add_argument("--online", action="store_true", help="Gradle only: allow downloading dependencies")
     make.add_argument("--jobs", type=int, default=2)
     make.add_argument("--define", action="append", default=[], help="SDL3 and Qt only: CMake variable as NAME=VALUE")
+    make.add_argument("--touch", type=Path, help="SDL2/SDL3 only: JSON with the on-screen buttons")
+    make.add_argument("--env", action="append", default=[], help="SDL only: NAME=VALUE set before the game starts")
+    make.add_argument("--import-data", metavar="FILE",
+                      help="SDL only: on first start ask for the game's folder, recognised by this file")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
 
@@ -61,7 +65,8 @@ def jme_application(source: Path) -> str:
     return found[0]
 
 
-def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=()) -> Path:
+def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=(), touch=None,
+             env=(), marker=None) -> Path:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
@@ -73,6 +78,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError("this project runs its own build scripts: pass --trust")
     if defines and route != "survey":
         raise ValueError(f"--define only applies to CMake projects with SDL3 or Qt, not to the {route} route")
+    if (touch or env or marker) and route != "survey":
+        raise ValueError(f"--touch, --env and --import-data only apply to SDL projects, not to the {route} route")
     if route == "pygame":
         raise ValueError("pygame needs its runtime first: 'fca pygame-runtime', then 'fca pygame' (see the README)")
     if route in ("renpy", "rpgmaker"):
@@ -103,7 +110,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         return jme.package(source, output, application=jme_application(source))
     if route == "survey":
         try:
-            report = survey(source, output, jobs=jobs, apk=True, defines=tuple(defines))
+            report = survey(source, output, jobs=jobs, apk=True, defines=tuple(defines), touch=touch,
+                            env=tuple(env), marker=marker)
             if report.get("apk"):
                 return Path(report["apk"])
             failure = ValueError(f"no APK: CMake did not configure, see {output / 'survey.json'}")
@@ -124,5 +132,6 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
 
 def run_apk(args) -> int:
     print(make_apk(args.source, args.output, trust=args.trust, online=args.online, jobs=args.jobs,
-                   engine_version=args.engine_version, defines=args.define))
+                   engine_version=args.engine_version, defines=args.define, touch=args.touch,
+                   env=args.env, marker=args.import_data))
     return 0
