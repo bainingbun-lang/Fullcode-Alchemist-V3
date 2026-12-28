@@ -28,6 +28,10 @@ Grabados en una pantalla virtual de Android.
 | OpenTTD | Menú principal con la partida de fondo |
 
 ![LinCity-NG en Android](docs/media/lincityng.gif)
+![Compilación y juego de SuperTux](docs/media/supertux-demo.gif)
+
+**SuperTux, del código al juego** (registro de compilación acelerado; 13 min 42 s reales). [Ver con sonido](docs/media/supertux-demo.mp4). SuperTux es del [equipo de SuperTux](https://github.com/SuperTux/supertux).
+
 ![SuperTux en Android](docs/media/supertux.gif)
 ![Neverball en Android](docs/media/neverball.gif)
 ![Audacity en Android](docs/media/audacity.gif)
