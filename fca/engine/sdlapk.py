@@ -14,8 +14,10 @@ from fca.engine import qtapk
 _ENTRY = """#include <stdlib.h>
 #include <unistd.h>
 int main(int, char **);
+void SDL_SetMainReady(void);
 __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 {
+    SDL_SetMainReady();
     const char *data = getenv("FCA_DATA");
     if (data) { setenv("HOME", data, 1); chdir(data); }
     return main(argc, argv);
@@ -23,7 +25,7 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 """
 
 
-def link_command(build: Path, library: str = "libSDL3") -> list[str]:
+def link_command(build: Path, library: str = "libSDL") -> list[str]:
     """The line that links the one executable of the project that uses the library, tests aside."""
     commands = subprocess.run(["ninja", "-C", str(build), "-t", "commands"], check=True, text=True,
                               capture_output=True).stdout.splitlines()
@@ -58,8 +60,8 @@ def android_library(build: Path) -> Path | None:
     """The library of a project that already builds itself as one when it sees Android."""
     commands = subprocess.run(["ninja", "-C", str(build), "-t", "commands"], check=True, text=True,
                               capture_output=True).stdout.splitlines()
-    found = {word for line in commands if " -shared " in line and "libSDL3" in line
-             for word in re.findall(r" -o (\S+\.so) ", line) if not Path(word).name.startswith("libSDL3")}
+    found = {word for line in commands if " -shared " in line and "libSDL" in line
+             for word in re.findall(r" -o (\S+\.so) ", line) if not Path(word).name.startswith("libSDL")}
     return build / found.pop() if len(found) == 1 else None
 
 
@@ -86,11 +88,12 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     if library:
         words, name = [], library.stem.removeprefix("lib")
         sdl = next(build.rglob("CMakeCache.txt")).read_text(errors="replace")
-        sdl = Path(re.search(r"^SDL3_DIR:\w+=(.+)$", sdl, re.M)[1]).parents[1] / "libSDL3.so"
+        found = re.search(r"^SDL([23])_DIR:\w+=(.+)$", sdl, re.M)
+        sdl = Path(found[2]).parents[1] / f"libSDL{found[1]}.so"
     else:
         words = link_command(build)
         name = Path(words[words.index("-o") + 1]).name
-        sdl = next(Path(word) for word in words if re.search(r"libSDL3[^/]*\.so", word))
+        sdl = next(Path(word) for word in words if re.search(r"libSDL[23](-2\.0)?\.so", word))
     sdl = sdl.resolve()
     java = sdl.parents[2] / "src/android-project/app/src/main/java"
     if not java.is_dir():
@@ -109,7 +112,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     if library and (activity := project_activity(output / "source")):
         base, own = activity[0], sorted(activity[1].glob("*.java"))
         stem = library.stem.removeprefix("lib")
-        overrides = (f'\n    @Override protected String[] getLibraries() {{ return new String[] {{"SDL3", "{stem}"}}; }}'
+        overrides = (f'\n    @Override protected String[] getLibraries() {{ return new String[] {{"{sdl.stem.removeprefix('lib').split('-')[0]}", "{stem}"}}; }}'
                      f'\n    @Override protected String getMainSharedObject() {{ return "{library.name}"; }}\n')
     (package_dir / "FcaSDLActivity.java").write_text(
         f"package {identifier};\npublic class FcaSDLActivity extends {base} {{{overrides}}}\n")
@@ -137,11 +140,15 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                     project / f"{stem}.c", "-o", objects[-1])
             run(*shared_link(words, objects, str(native / "libmain.so")), cwd=build)
             run("cmake", "--install", build, "--prefix", stage)
-            shutil.copytree(data_folder(stage), assets / "fca-data")
+            if stage.is_dir():  # a project without install rules ships no data this way
+                shutil.copytree(data_folder(stage), assets / "fca-data")
         for extra in data:
             shutil.copytree(extra, assets / "fca-data", dirs_exist_ok=True)
         shutil.copy2(sdl, native)
-        qtapk.bundle_needed(native, sdl.parent)
+        # SDL's satellite libraries are installed apart from it, each in its own prefix
+        linked = {Path(word).parent for word in words if word.endswith(".so") and Path(word).is_absolute()}
+        for folder in (sdl.parent, *sorted(linked - {sdl.parent})):
+            qtapk.bundle_needed(native, folder)
         shutil.copy2(sysroot / "usr/lib/aarch64-linux-android/libc++_shared.so", native)
         for shared in native.glob("*.so"):
             run("llvm-strip", "--strip-unneeded", shared)

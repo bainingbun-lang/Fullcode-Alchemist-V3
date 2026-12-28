@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 from fca.analysis.importer import import_project
@@ -24,6 +25,7 @@ def add_apk(commands) -> None:
     make.add_argument("--trust", action="store_true", help="run the project's build scripts")
     make.add_argument("--online", action="store_true", help="Gradle only: allow downloading dependencies")
     make.add_argument("--jobs", type=int, default=2)
+    make.add_argument("--define", action="append", default=[], help="SDL3 and Qt only: CMake variable as NAME=VALUE")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
 
@@ -39,7 +41,7 @@ def choose(source: Path) -> str:
         return "gradle"
     if _contains(source, "pom.xml", r"org\.jmonkeyengine"):
         return "jme"
-    if _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*(SDL3|Qt6)\b"):
+    if _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6)\b"):
         return "survey"
     if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
         return "port"
@@ -59,7 +61,7 @@ def jme_application(source: Path) -> str:
     return found[0]
 
 
-def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None) -> Path:
+def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=()) -> Path:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
@@ -69,6 +71,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     print(f"route: {route}")
     if route in ("gradle", "survey") and not trust:
         raise ValueError("this project runs its own build scripts: pass --trust")
+    if defines and route != "survey":
+        raise ValueError(f"--define only applies to CMake projects with SDL3 or Qt, not to the {route} route")
     if route == "pygame":
         raise ValueError("pygame needs its runtime first: 'fca pygame-runtime', then 'fca pygame' (see the README)")
     if route in ("renpy", "rpgmaker"):
@@ -98,10 +102,18 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     if route == "jme":
         return jme.package(source, output, application=jme_application(source))
     if route == "survey":
-        report = survey(source, output, jobs=jobs, apk=True)
-        if not report.get("apk"):
-            raise ValueError(f"no APK: CMake did not configure, see {output / 'survey.json'}")
-        return Path(report["apk"])
+        try:
+            report = survey(source, output, jobs=jobs, apk=True, defines=tuple(defines))
+            if report.get("apk"):
+                return Path(report["apk"])
+            failure = ValueError(f"no APK: CMake did not configure, see {output / 'survey.json'}")
+        except (ValueError, OSError, subprocess.CalledProcessError) as error:
+            failure = error
+        # small SDL2 programs written for Windows are what the port route is for
+        if defines or not _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*SDL2\b"):
+            raise failure
+        print(f"{failure}\ntrying the port route")
+        output = output / "port"
     report = port(source, output, trust=trust)
     if not report["apk"]:
         for gap in report["unsolved"][:10]:
@@ -112,5 +124,5 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
 
 def run_apk(args) -> int:
     print(make_apk(args.source, args.output, trust=args.trust, online=args.online, jobs=args.jobs,
-                   engine_version=args.engine_version))
+                   engine_version=args.engine_version, defines=args.define))
     return 0

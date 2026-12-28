@@ -101,6 +101,9 @@ class Configuration:
         self.known: list[str] = []
         self.tools: list[str] = []
         self.log = ""
+        # for the project itself: its dependencies are built as their recipes say
+        self.follow_unfound = False
+        self.app_flags = ""
 
     @staticmethod
     def dependency_block(name: str) -> str:
@@ -124,6 +127,7 @@ class Configuration:
         toolchain = self.build.parent / "android.toolchain.cmake"
         toolchain.write_text(
             f'set(FCA_API {API})\n'
+            f'set(FCA_APP_FLAGS "{self.app_flags}")\n'
             f'set(FCA_SYSROOT "{self.sysroot}")\n'
             f'set(FCA_LIBRARIES "{bionic_libraries(self.build.parent / "bionic", self.sysroot)}")\n'
             f'set(FCA_PREFIXES "{prefixes}")\n'
@@ -147,6 +151,21 @@ class Configuration:
             command.append(f"-DCMAKE_PROJECT_INCLUDE={include}")
         return command + [f"-D{item}" for item in self.defines]
 
+    def from_source(self, name: str) -> str:
+        # the project also has to find what that library needs
+        self.prefixes += [recipes.build(item, self.sysroot, Configuration) for item in (*recipes.RECIPES[name]["needs"], name)]
+        return f"built-from-source:{name}"
+
+    def provide_unfound(self, cache: str) -> bool:
+        for name in recipes.unfound(cache):
+            if f"built-from-source:{name}" not in self.applied:
+                try:
+                    self.applied.append(self.from_source(name))
+                except ValueError:
+                    continue  # it was optional: the configuration without it stays valid
+                return True
+        return False
+
     def provide(self, output: str) -> bool:
         if found := _QT_COMPONENT.search(output):
             component = found[1]
@@ -169,8 +188,7 @@ class Configuration:
             self.tools.append("Qt6::androiddeployqt")
             action = "qt-deploy-tool-replaced"
         elif needed := [name for name in recipes.missing(output) if f"built-from-source:{name}" not in self.applied]:
-            self.prefixes.append(recipes.build(needed[0], self.sysroot, Configuration))
-            action = f"built-from-source:{needed[0]}"
+            action = self.from_source(needed[0])
         elif found := _NOT_STATIC.search(output):
             self.static.append(found[1])
             shutil.rmtree(self.build / "_deps" / found[1], ignore_errors=True)
@@ -211,10 +229,10 @@ class Configuration:
             (self.build.parent / "configure.log").write_text(self.log)
             if not result.returncode:
                 # test programs are not part of the app and cost a large share of the build
-                options = _TESTS_ON.findall((self.build / "CMakeCache.txt").read_text(errors="replace"))
-                if not self.skip_tests(options):
-                    return True
-                continue
+                cache = (self.build / "CMakeCache.txt").read_text(errors="replace")
+                if self.skip_tests(_TESTS_ON.findall(cache)) or (self.follow_unfound and self.provide_unfound(cache)):
+                    continue
+                return True
             if not self.provide(self.log):
                 return False
         return False
@@ -286,6 +304,9 @@ def ndk_sysroot() -> Path:
     return ndk.modern(path, deps / "ndk-r28")
 
 
+_USES_SDL2 = re.compile(r"(?i)find_package\s*\(\s*SDL2\b")
+
+
 def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: tuple[str, ...] = (), jobs: int = 2,
            resume: bool = False, apk: bool = False, data: tuple[Path, ...] = ()) -> dict:
     source, output = Path(source).resolve(), Path(output).resolve()
@@ -302,7 +323,14 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
         bionic_libraries(output / "bionic", sysroot)
     else:
         configuration = Configuration(source, output / "build", sysroot, defines)
+        configuration.follow_unfound = True
+        if any(_USES_SDL2.search(path.read_text(errors="replace")) for path in source.rglob("CMakeLists.txt")):
+            # SDL2 renames main() on Android, which an executable cannot be linked without
+            configuration.app_flags = "-DSDL_MAIN_HANDLED"
         configured = configuration.run()
+        if configured and configuration.app_flags and sdlapk.android_library(output / "build"):
+            configuration.app_flags = ""  # a project that knows Android wants SDL to rename it
+            configured = configuration.run()
         report = {"target": ARM64.clang + str(API), "configured": configured,
                   "applied": configuration.applied, "transforms": transforms,
                   "error": "" if configured else configuration.log[-3000:]}

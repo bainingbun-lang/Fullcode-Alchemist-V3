@@ -26,7 +26,8 @@ class ApkRouteTests(unittest.TestCase):
             ("jme", {"pom.xml": "<groupId>org.jmonkeyengine</groupId>"}),
             ("survey", {"CMakeLists.txt": "find_package(SDL3 REQUIRED)\n"}),
             ("survey", {"CMakeLists.txt": "", "src/CMakeLists.txt": "find_package( Qt6 COMPONENTS Widgets)\n"}),
-            ("port", {"CMakeLists.txt": "find_package(SDL2 REQUIRED)\n"}),
+            ("survey", {"CMakeLists.txt": "find_package(SDL2 REQUIRED)\n"}),
+            ("port", {"CMakeLists.txt": "find_package(SDL2_gfx)\n"}),
             ("port", {"main.c": "int main(void) { return 0; }\n"}),
         ]
         for route, files in cases:
@@ -51,6 +52,23 @@ class ApkRouteTests(unittest.TestCase):
                 mock.patch("fca.cli.apk.rpgmaker.package", side_effect=lambda source, jar, apk, *rest: apk):
             apk = make_apk(source, output)
         self.assertEqual((apk.parent, apk.suffix), (output.resolve(), ".apk"))
+
+    def test_defines_reach_cmake_and_nothing_else(self):
+        source = self.project({"CMakeLists.txt": "find_package(SDL3)\n"})
+        output = Path(self.temp.name) / "out"
+        with mock.patch("fca.cli.apk.survey", return_value={"apk": "game.apk"}) as survey:
+            make_apk(source, output, trust=True, defines=["ES_GLES=ON"])
+        self.assertEqual(survey.call_args.kwargs["defines"], ("ES_GLES=ON",))
+        with self.assertRaisesRegex(ValueError, "--define"):
+            make_apk(self.project({"main.c": ""}), output, defines=["A=1"])
+
+    def test_an_sdl2_project_that_cannot_be_surveyed_is_ported(self):
+        source = self.project({"CMakeLists.txt": "find_package(SDL2)\n"})
+        output = Path(self.temp.name) / "out"
+        with mock.patch("fca.cli.apk.survey", side_effect=ValueError("no")), \
+                mock.patch("fca.cli.apk.port", return_value={"apk": "game.apk"}) as port:
+            make_apk(source, output, trust=True)
+        self.assertEqual(port.call_args.args[1], output.resolve() / "port")
 
     def test_project_code_needs_trust_and_output_stays_outside(self):
         source = self.project({"settings.gradle": ""})
