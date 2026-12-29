@@ -67,6 +67,21 @@ _SKIP = {"test", "tests", "idlelib", "tkinter", "turtledemo", "ensurepip", "site
          "pydoc_data", "docs", "examples", "__pyinstaller", "__briefcase"}
 
 
+_RELATIVE = "if (*file == '/') {"
+_CURRENT = "if (*file == '/' || *mode == 'w' || *mode == 'a' || access(file, F_OK) == 0) {"
+
+
+def open_from_current_folder(sdl: Path) -> None:
+    """Desktop programs name their files relative to their folder; SDL on Android looks in internal storage."""
+    path = sdl / "src/file/SDL_rwops.c"
+    text = path.read_text()
+    if _CURRENT in text:
+        return
+    if _RELATIVE not in text:
+        raise ValueError("unexpected SDL_rwops.c: cannot make relative paths work")
+    path.write_text("#include <unistd.h>\n" + text.replace(_RELATIVE, _CURRENT, 1))
+
+
 @dataclass
 class Runtime:
     folder: Path
@@ -116,9 +131,10 @@ def build(ndk: Path, jobs: int = 2) -> Runtime:
     root = cache().resolve()
     root.mkdir(parents=True, exist_ok=True)
     toolchain = Path(ndk) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
-    prefix, out, done = root / "prefix", root / "runtime", root / "ready"
+    prefix, out, done = root / "prefix", root / "runtime", root / "ready-2"
     python = _unpack("python", root) / "prefix"
     sdl = _source("sdl2", root)
+    open_from_current_folder(sdl)
     result = Runtime(out, out / "libs" / "libSDL2.so", prefix / "include" / "SDL2",
                      sdl / "android-project/app/src/main/java", python / "include" / f"python{PYTHON_VERSION}")
     if done.is_file():
