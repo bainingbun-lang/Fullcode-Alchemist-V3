@@ -50,6 +50,19 @@ RECIPES = {
     # meson only, and projects look for it through a package configuration file, which is written here
     "libxml++-5.0": _github("libxmlplusplus/libxmlplusplus", "5.6.1", commands=(
         'python3 "' + str(Path(__file__).with_name("compat") / "libxmlxx.py") + '" "{prefix}" "{cxx}"',), needs=("libxml2",)),
+    # desktop OpenGL on top of OpenGL ES; sdlapk starts it once SDL has made the context
+    "opengl": _github("ptitSeb/gl4es", "v1.1.6", commands=(
+        'CC="{cc}" cmake -S . -B fca-build -DCMAKE_BUILD_TYPE=Release -DANDROID=ON -DNOX11=ON -DNOEGL=ON'
+        ' -DSTATICLIB=ON -DNO_INIT_CONSTRUCTOR=ON -DDEFAULT_ES=2',
+        "cmake --build fca-build -j 3",
+        'mkdir -p "{prefix}/lib" "{prefix}/include" && cp lib/libGL.a "{prefix}/lib/" && cp -r include/GL include/GLES* "{prefix}/include/"')),
+    # the decoder only: programs that play videos need nothing else
+    "theora": _github("xiph/theora", "v1.2.0", needs=("ogg",), commands=(
+        "for f in apiwrapper bitpack decapiwrapper decinfo decode dequant fragment huffdec idct info internal quant state;"
+        ' do {cc} -O3 -fPIC -Iinclude -Ilib -I"{prefix}/../../ogg-v1.3.6/prefix/include" -c lib/$f.c -o $f.o || exit 1; done',
+        'mkdir -p "{prefix}/lib" "{prefix}/include/theora" && llvm-ar rcs "{prefix}/lib/libtheoradec.a" *.o'
+        ' && cp "{prefix}/lib/libtheoradec.a" "{prefix}/lib/libtheora.a" && cp "{prefix}/lib/libtheoradec.a" "{prefix}/lib/libtheoraenc.a"'
+        ' && cp include/theora/*.h "{prefix}/include/theora/"')),
     "jpeg": _github("libjpeg-turbo/libjpeg-turbo", "3.2.2", "ENABLE_SHARED=OFF", "WITH_TURBOJPEG=OFF"),
     # no AV1 codec: enough for programs that link it but ship no AVIF images
     "libavif": _github("AOMediaCodec/libavif", "v1.4.2", "AVIF_LIBYUV=OFF", "AVIF_LIBSHARPYUV=OFF", "AVIF_LIBXML2=OFF",
@@ -79,7 +92,7 @@ RECIPES = {
     "glm": _github("g-truc/glm", "1.0.3", "GLM_BUILD_TESTS=OFF"),
     "freetype": _github("freetype/freetype", "VER-2-15-0", "FT_DISABLE_HARFBUZZ=ON", "FT_DISABLE_BROTLI=ON",
                         "FT_DISABLE_BZIP2=ON"),
-    "curl": _github("curl/curl", "curl-8_24_0", "CURL_ENABLE_SSL=OFF", "CURL_USE_LIBPSL=OFF", "CURL_USE_LIBSSH2=OFF",
+    "curl": _github("curl/curl", "curl-8_24_0", "CURL_ENABLE_SSL=OFF", "CURL_DISABLE_LDAP=ON", "CURL_USE_LIBPSL=OFF", "CURL_USE_LIBSSH2=OFF",
                     "BUILD_CURL_EXE=OFF", "BUILD_TESTING=OFF", "USE_LIBIDN2=OFF", "CURL_BROTLI=OFF",
                     "CURL_ZSTD=OFF", "USE_NGHTTP2=OFF"),
     "openal": _github("kcat/openal-soft", "1.24.3", "LIBTYPE=STATIC", "ALSOFT_UTILS=OFF", "ALSOFT_EXAMPLES=OFF"),

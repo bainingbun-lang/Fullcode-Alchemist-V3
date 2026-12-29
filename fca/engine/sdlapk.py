@@ -170,6 +170,46 @@ void __wrap_SDL_SetWindowSize(SDL_Window *window, int w, int h)
 _SCREEN_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in ("CreateWindow", "CreateRenderer", "SetWindowSize"))
 
 
+# gl4es translates desktop OpenGL; it needs an OpenGL ES context and has to be told how to reach it
+_GL = """void initialize_gl4es(void);
+void set_getprocaddress(void *(*)(const char *));
+void set_getmainfbsize(void (*)(int *, int *));
+void *gl4es_GetProcAddress(const char *);
+int SDL_GL_SetAttribute(int, int);
+void SDL_GL_GetDrawableSize(void *, int *, int *);
+void *SDL_GL_GetCurrentWindow(void);
+void *__real_SDL_GL_CreateContext(void *);
+void *__real_SDL_GL_GetProcAddress(const char *);
+
+static void size(int *width, int *height)
+{
+    SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), width, height);
+}
+
+void *__wrap_SDL_GL_CreateContext(void *window)
+{
+    static int started;
+    SDL_GL_SetAttribute(21, 4);  /* SDL_GL_CONTEXT_PROFILE_MASK: ES */
+    SDL_GL_SetAttribute(17, 2);  /* SDL_GL_CONTEXT_MAJOR_VERSION */
+    SDL_GL_SetAttribute(18, 0);  /* SDL_GL_CONTEXT_MINOR_VERSION */
+    void *context = __real_SDL_GL_CreateContext(window);
+    if (context && !started) {
+        started = 1;
+        set_getprocaddress(__real_SDL_GL_GetProcAddress);
+        set_getmainfbsize(size);
+        initialize_gl4es();
+    }
+    return context;
+}
+
+void *__wrap_SDL_GL_GetProcAddress(const char *name)
+{
+    return gl4es_GetProcAddress(name);
+}
+"""
+_GL_WRAPS = ("-Wl,--wrap=SDL_GL_CreateContext", "-Wl,--wrap=SDL_GL_GetProcAddress")
+
+
 def link_command(build: Path, library: str = "libSDL") -> list[str]:
     """The line that links the one executable of the project that uses the library, tests aside."""
     commands = subprocess.run(["ninja", "-C", str(build), "-t", "commands"], check=True, text=True,
@@ -344,6 +384,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
             if "SDL2" in sdl.name:
                 sources.append(("fca_screen", _SCREEN))
                 wraps = _SCREEN_WRAPS
+                if any(Path(word).name == "libGL.a" for word in words):
+                    sources.append(("fca_gl", _GL))
+                    wraps += _GL_WRAPS
             for stem, source in sources:
                 (project / f"{stem}.c").write_text(source)
                 objects.append(str(project / f"{stem}.o"))

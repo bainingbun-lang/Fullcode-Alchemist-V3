@@ -145,7 +145,9 @@ class Configuration:
             + f'include("{TOOLCHAIN}")\n')
         command = ["cmake", "-S", str(self.source), "-B", str(self.build), "-G", "Ninja",
                    f"-DCMAKE_TOOLCHAIN_FILE={toolchain}", f"-DCMAKE_PREFIX_PATH={prefixes}",
-                   "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"]
+                   "-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+                   # today's package files read ON and OFF wrong under the rules of a project asking for CMake 2.6
+                   "-DCMAKE_POLICY_DEFAULT_CMP0012=NEW"]
         if host:
             command += [f"-DQT_HOST_PATH={host}", f"-DQT_HOST_PATH_CMAKE_DIR={host}/lib/cmake"]
         command += [f"-DQt6{name}_DIR={path}" for name, path in self.stubs.items()]

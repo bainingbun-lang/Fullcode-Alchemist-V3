@@ -1,5 +1,6 @@
 # The OpenGL component is desktop Linux without GLX. Projects ask for it to link OpenGL ES, so that is what
 # they get; every other request goes to CMake's own module.
+cmake_policy(SET CMP0057 NEW)  # projects with an old minimum version lack IN_LIST
 if(NOT "OpenGL" IN_LIST OpenGL_FIND_COMPONENTS)
   include("${CMAKE_ROOT}/Modules/FindOpenGL.cmake")
   return()
