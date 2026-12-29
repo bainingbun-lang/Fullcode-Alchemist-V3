@@ -73,3 +73,9 @@ class SdlProjectTest(unittest.TestCase):
 
     def test_new_returns_zeroed_memory_unless_the_project_replaces_it(self):
         self.assertIn("__attribute__((weak)) void *_Znwm(size_t size) { void *data = calloc", sdlapk.entry_source())
+
+    def test_stick_only_for_programs_that_use_arrows(self):
+        self.write("main.c", "int k = SDLK_SPACE;\n")
+        self.assertIsNone(sdlproject.arrow_layout(self.root))
+        self.write("keys.c", "int k = SDLK_LEFT;\n")
+        self.assertTrue(sdlproject.arrow_layout(self.root)["stick"])

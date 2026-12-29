@@ -181,6 +181,13 @@ def touch_layout(keys: list[str]) -> dict | None:
     return {"buttons": buttons, "top": top, "stick": arrows}
 
 
+def arrow_layout(source: Path) -> dict | None:
+    keys = [key for path in _code_files(source)
+            for key in re.findall(r"\bSDLK_(\w+)\b", path.read_text(errors="replace"))]
+    layout = touch_layout(keys)
+    return layout if layout and layout["stick"] else None
+
+
 def _quoted(path: str) -> str:
     if re.search(r'[";$\\\n]', path):
         raise ValueError(f"unsupported file name: {path}")

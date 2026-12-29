@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -419,6 +420,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
         stem = library.stem.removeprefix("lib")
         overrides = (f'\n    @Override protected String[] getLibraries() {{ return new String[] {{"{sdl.stem.removeprefix('lib').split('-')[0]}", "{stem}"}}; }}'
                      f'\n    @Override protected String getMainSharedObject() {{ return "{library.name}"; }}\n')
+    if not touch and not library and (layout := sdlproject.arrow_layout(output / "source")):
+        touch = project / "touch.json"
+        touch.write_text(json.dumps(layout))
     if touch:
         overrides += (
             "\n    @Override protected void onCreate(android.os.Bundle state) {\n"
