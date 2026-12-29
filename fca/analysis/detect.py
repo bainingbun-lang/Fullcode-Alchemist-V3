@@ -32,9 +32,11 @@ _CMAKE_ROOT_VARIABLES = {
 _CMAKE_FALSE_VALUES = {"", "0", "OFF", "NO", "FALSE", "N", "IGNORE", "NOTFOUND"}
 
 
+_NON_CODE = r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
+
+
 def _code_only(text: str) -> str:
-    pattern = r'//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
-    return re.sub(pattern, "", text)
+    return re.sub(_NON_CODE, "", text)
 
 
 def _windows_keys(code: str) -> set[str]:
@@ -290,6 +292,51 @@ def _msbuild_target(root: Path, project_path: Path, parsed: dict) -> dict:
     }
 
 
+_PLAIN_EXCLUDED = {"test", "tests", "examples", "samples", "demo", "demos", "tools", "build",
+                   "vendor", "third_party", "third-party", "external", "deps", "out"}
+_PLAIN_TOKEN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"|' + _NON_CODE, re.M)
+_MAIN_DEFINITION = re.compile(r"\bint\s+(?:main|SDL_main)\s*\([^;{}()]*\)\s*(?:noexcept\s*)?\{")
+
+
+def _plain_target(root: Path, files: list[tuple[Path, str]]) -> dict | None:
+    units = set()
+    entries = []
+    included = set()
+    headers = set()
+    for path, text in files:
+        relative = path.relative_to(root)
+        if any(part.startswith(".") or part.lower() in _PLAIN_EXCLUDED for part in relative.parts):
+            continue
+        suffix = path.suffix.lower()
+        if suffix not in _SOURCE_SUFFIXES or path.is_symlink():
+            continue
+        if relative.parent != Path(".") and relative.parts[0].lower() not in ("src", "source", "include", "headers", "inc"):
+            continue
+
+        def strip_token(match: re.Match) -> str:
+            name = match.group(1)
+            if name and Path(name).suffix.lower() in _IMPLEMENTATION_SUFFIXES:
+                included.add(Path(posixpath.normpath(relative.parent / name)))
+            return " "
+
+        code = _PLAIN_TOKEN.sub(strip_token, text)
+        if suffix in _HEADER_SUFFIXES:
+            headers.add(relative.parent)
+        elif relative.parent == Path(".") or relative.parts[0].lower() in ("src", "source"):
+            units.add(relative)
+            code = re.sub(r"(?m)^[ \t]*#.*$", "", code)
+            entries.extend(relative for _ in _MAIN_DEFINITION.finditer(code))
+
+    if len(entries) != 1 or entries[0] in included:
+        return None
+    entry = entries[0]
+    includes = {directory for directory in headers if directory == entry.parent
+                or directory.name.lower() in ("include", "headers", "inc") and directory.parent in (Path("."), entry.parent)}
+    return {"name": entry.stem, "type": "executable",
+            "sources": sorted(path.as_posix() for path in units - included),
+            "include_dirs": sorted(path.as_posix() for path in includes)}
+
+
 def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port: bool = False) -> dict:
     root = Path(root)
     if not root.is_dir():
@@ -299,6 +346,7 @@ def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port
     extras = []
     total = 0
     extra_total = 0
+    incomplete = False
     for path in sorted(root.rglob("*")):
         if not path.is_file() or ".git" in path.relative_to(root).parts:
             continue
@@ -307,8 +355,11 @@ def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port
         primary = suffix in _SOURCE_SUFFIXES or name in ("cmakelists.txt", "makefile", "gnumakefile")
         if not primary and suffix not in _FEATURE_SUFFIXES and name not in _FEATURE_NAMES:
             continue
+        if path.is_symlink() and not _inside_root(root, path):
+            continue
         size = path.stat().st_size
         if size > _MAX_FILE or (total if primary else extra_total) + size > _MAX_TOTAL:
+            incomplete |= primary
             continue
         if primary:
             total += size
@@ -447,6 +498,11 @@ def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port
         gradle_info = {"modules": modules, "android_modules": android_modules,
                        "frameworks": sorted(frameworks),
                        "scripts": sorted(path.relative_to(root).as_posix() for path, _ in gradle_scripts)}
+
+    if not build_systems and not incomplete and not managed_sources:
+        target = _plain_target(root, files)
+        if target:
+            targets.append(target)
 
     return {"schema_version": 1, "build_systems": build_systems, "languages": languages,
             "gradle": gradle_info,
