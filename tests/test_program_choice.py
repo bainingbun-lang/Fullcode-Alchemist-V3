@@ -89,6 +89,13 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(terminal.other_programs(self.root), {Path("src/server.c")})
         self.assertFalse(terminal.matches(self.root, "server") and not terminal.other_programs(self.root, "server"))
 
+    def test_a_main_no_build_file_lists_keeps_the_terminal_route_undecided(self):
+        game = "#include <ncurses.h>\nint main(void) { initscr(); return 0; }\n"
+        rule = "game: main.o\n\t$(CC) $^ -o $@\n%.o: %.c\n\t$(CC) -c $< -o $@\n"
+        write(self.root, {"a/Makefile": rule, "a/main.c": game, "b/Makefile": rule, "b/main.c": game})
+        self.assertEqual(terminal.other_programs(self.root), set())
+        self.assertFalse(terminal.matches(self.root))
+
     def test_visual_studio_sources_above_the_project_stay_inside_the_root(self):
         project = ('<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">'
                    '<PropertyGroup><ConfigurationType>Application</ConfigurationType></PropertyGroup><ItemGroup>'

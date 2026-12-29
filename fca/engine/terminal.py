@@ -31,17 +31,19 @@ def _mains(source: Path) -> list[Path]:
 
 
 def other_programs(source: Path, program: str | None = None) -> set[Path]:
-    """Files holding the main of a program that is not the one being built."""
+    """Files that only belong to a program other than the one being built."""
     mains = _mains(source)
     if len(mains) < 2:
         return set()
     report = analyze_project(source, port=True)
     executables = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]]
     chosen = choose_programs(source, executables, program)
-    if len(chosen) != 1:
+    listed = {name for t in executables for name in t["sources"]}
+    if len(chosen) != 1 or any(path.as_posix() not in listed for path in mains):
         return set()
-    others = {path for path in mains if path.as_posix() not in chosen[0]["sources"]}
-    if len(mains) - len(others) != 1:
+    kept = set(chosen[0]["sources"])
+    others = {Path(name) for name in listed - kept}
+    if sum(path.as_posix() in kept for path in mains) != 1:
         return set()
     if not program and (note := choice_note(chosen[0], executables)):
         print(note)
