@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(azul C)
+find_package(SDL2 REQUIRED)
+add_executable(azul main.c)
+target_link_libraries(azul PRIVATE SDL2::SDL2)
