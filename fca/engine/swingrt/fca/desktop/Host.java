@@ -42,6 +42,7 @@ public class Host extends Activity {
     private void launch(String name) {
         new Thread(null, () -> {
             try {
+                Disk.unpack(Env.files());
                 Method main = Class.forName(name).getDeclaredMethod("main", String[].class);
                 main.setAccessible(true);
                 main.invoke(null, (Object) new String[0]);
@@ -51,6 +52,16 @@ public class Host extends Activity {
                 runOnUiThread(() -> new AlertDialog.Builder(this).setMessage(String.valueOf(cause)).show());
             }
         }, "main", 16 << 20).start();
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        fca.sound.sampled.Output.suspend(false);
+    }
+
+    @Override protected void onStop() {
+        fca.sound.sampled.Output.suspend(true);
+        super.onStop();
     }
 
     void redraw() { screen.postInvalidate(); }

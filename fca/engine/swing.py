@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import zipfile
+import zlib
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -14,12 +15,16 @@ from fca.engines import find_android_jar
 
 _RUNTIME = Path(__file__).with_name("swingrt")
 _TOOLKIT = re.compile(r"\b(?:javax\.swing|java\.awt)\b")
-_RENAMED = re.compile(r"\b(?:java\.(awt)|javax\.(swing|imageio))\b")
+_RENAMED = re.compile(r"\b(?:java\.(awt)|javax\.(swing|imageio|sound(?=\.sampled)))\b")
 _PACKAGE = re.compile(r"^[ \t]*package\s+([\w.]+)\s*;", re.MULTILINE)
 _CODE_SOURCE = re.compile(
     r"(?:\b[\w.]+\.class|\bgetClass\(\s*\))\s*\.\s*getProtectionDomain\(\s*\)\s*\.\s*getCodeSource\(\s*\)"
     r"\s*\.\s*getLocation\(\s*\)"
 )
+_FILES = {"File": "file", "FileInputStream": "input", "FileOutputStream": "output", "FileReader": "reader",
+          "FileWriter": "writer", "RandomAccessFile": "random"}
+_OPENED = re.compile(r"\bnew\s+(?:java\.io\.)?(" + "|".join(_FILES) + r")\s*\(")
+_DECLARED = re.compile(r"\b(?:class|interface|enum|record)\s+(" + "|".join(_FILES) + r")\b")
 _TESTS = re.compile(r"^[ \t]*import\s+(?:static\s+)?(?:org\.junit|junit\.|org\.testng)", re.MULTILINE)
 _SKIPPED = {".git", "build", "dist", "out", "target", "bin", "nbproject", "node_modules"}
 _MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".wav", ".mid", ".midi", ".mp3", ".ogg", ".au", ".aiff",
@@ -97,7 +102,21 @@ def _replace(text: str, code: str, pattern: re.Pattern, replacement) -> tuple[st
     return "".join(parts) + text[position:], "".join(blanks) + code[position:]
 
 
-def rewrite(text: str, code: str) -> str:
+def _subclassed(code: str, position: int) -> bool:
+    depth = 1
+    while position < len(code) and depth:
+        depth += {"(": 1, ")": -1}.get(code[position], 0)
+        position += 1
+    return code[position:].lstrip().startswith("{")
+
+
+def rewrite(text: str, code: str, own: frozenset[str] = frozenset()) -> str:
+    def opened(match: re.Match) -> str:
+        if match[1] in own or _subclassed(match.string, match.end()):
+            return text[match.start():match.end()]
+        return f"fca.desktop.Disk.{_FILES[match[1]]}("
+
+    text, code = _replace(text, code, _OPENED, opened)
     text, code = _replace(text, code, _CODE_SOURCE, lambda _: "fca.desktop.Env.codeLocation()")
     return _replace(text, code, _RENAMED, lambda match: "fca." + (match[1] or match[2]))[0]
 
@@ -158,6 +177,11 @@ def resources(root: Path, found: list[tuple[Path, str, str]]) -> dict[str, Path]
     return packed
 
 
+def file_index(source: Path, packed: dict[str, Path]) -> bytes:
+    return "".join(f"{zlib.crc32(path.read_bytes()):08x}\t{name}\n"
+                   for name, path in packed.items() if path == source / name).encode()
+
+
 def _java(values) -> str:
     return "{" + ", ".join(values) + "}"
 
@@ -176,10 +200,11 @@ def config(names: list[str], use: dict) -> str:
 def prepare(source: Path, work: Path) -> tuple[list[str], dict, list]:
     found = sources(source)
     names = entries(found)
+    own = frozenset(name for _, _, code in found for name in _DECLARED.findall(code))
     for path, text, code in found:
         target = work / "app" / path.relative_to(source)
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(rewrite(text, code), encoding="utf-8")
+        target.write_text(rewrite(text, code, own), encoding="utf-8")
     shutil.copytree(_RUNTIME, work / "runtime")
     use = controls(found)
     (work / "runtime" / "fca" / "desktop" / "Config.java").write_text(config(names, use))
@@ -224,6 +249,8 @@ def package(source: Path, output: Path) -> Path:
             for path in sorted(classes.rglob("*.class")):
                 archive.write(path, path.relative_to(classes).as_posix())
         run("d8", "--min-api", "28", "--lib", jar, "--output", dex, compiled)
-        extra = {name: path.read_bytes() for name, path in resources(source, found).items()}
+        packed = resources(source, found)
+        extra = {name: path.read_bytes() for name, path in packed.items()}
+        extra["fca-files.txt"] = file_index(source, packed)
         qtapk.assemble(run, output, apk, output / "AndroidManifest.xml", jar, dex, output / "lib", None, extra=extra)
     return apk

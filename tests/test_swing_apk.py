@@ -1,10 +1,13 @@
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from fca.cli.apk import choose
 from fca.engine import swing
+from fca.engines import find_android_jar
 
 GAME = """package game;
 import java.awt.event.*;
@@ -16,6 +19,55 @@ public class Game extends JPanel implements KeyListener {
     public void keyTyped(KeyEvent e) {}
     public void keyReleased(KeyEvent e) {}
     public static void main(String[] args) { javax.swing.SwingUtilities.invokeLater(Game::new); }
+}
+"""
+
+PROBE = """import java.awt.*;
+import java.io.*;
+import javax.sound.sampled.*;
+import javax.swing.*;
+
+public class Probe {
+    public static void main(String[] args) throws Exception {
+        Clip clip = AudioSystem.getClip();
+        clip.open(AudioSystem.getAudioInputStream(new File("a.wav")));
+        ((FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN)).setValue(-6f);
+        ((BooleanControl) clip.getControl(BooleanControl.Type.MUTE)).setValue(false);
+        clip.addLineListener(e -> { if (e.getType() == LineEvent.Type.STOP) clip.close(); });
+        clip.loop(Clip.LOOP_CONTINUOUSLY);
+        AudioFormat format = new AudioFormat(44100, 16, 2, true, false);
+        SourceDataLine line = (SourceDataLine) AudioSystem.getLine(new DataLine.Info(SourceDataLine.class, format));
+        line.open(format);
+        line.start();
+        line.write(new byte[4], 0, 4);
+        line.drain();
+        MenuBar bar = new MenuBar();
+        Menu menu = new Menu("Game");
+        menu.add(new MenuItem("New", new MenuShortcut(78)));
+        menu.add(new CheckboxMenuItem("Sound", true));
+        menu.addSeparator();
+        bar.add(menu);
+        JFrame frame = new JFrame();
+        frame.setMenuBar(bar);
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new File("a.ttf")).deriveFont(20f);
+        GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+        try (FileWriter out = new FileWriter("score.txt", true); InputStream in = new FileInputStream(new File("a.wav"));
+             RandomAccessFile data = new RandomAccessFile("data", "rw"); FileReader read = new FileReader("score.txt")) {
+            new FileOutputStream(new File(new File("saves"), "one")).close();
+        }
+    }
+}
+"""
+
+
+FILES_PROBE = """package fca.desktop;
+public class Probe {
+    public static void main(String[] args) throws Exception {
+        java.io.File files = new java.io.File(args[0]);
+        Env.init(files);
+        Disk.unpack(files);
+        System.out.print(new String(Env.open(Disk.file("only.txt").getPath()).readAllBytes()));
+    }
 }
 """
 
@@ -41,6 +93,63 @@ class SwingApkTests(unittest.TestCase):
     def test_java_without_a_window_toolkit_or_a_main_is_not_taken(self):
         self.assertFalse(swing.detect(self.project({"A.java": "class A { public static void main(String[] a) {} }"})))
         self.assertFalse(swing.detect(self.project({"A.java": "import javax.swing.*; class A {}"})))
+
+    def test_relative_files_are_opened_in_the_private_folder(self):
+        text = ('class A { void f() throws Exception { new FileInputStream("res/a"); new java.io.File("b", "c"); '
+                'new Scanner(new File("d")); new File("e") { }; String s = "new File("; } }')
+        renamed = swing.rewrite(text, swing._IGNORED.sub(swing._blank, text))
+        self.assertIn('fca.desktop.Disk.input("res/a")', renamed)
+        self.assertIn('fca.desktop.Disk.file("b", "c")', renamed)
+        self.assertIn('new Scanner(fca.desktop.Disk.file("d"))', renamed)
+        self.assertIn('new File("e") { }', renamed)
+        self.assertIn('"new File("', renamed)
+        self.assertEqual(swing.rewrite("new File(1)", "new File(1)", frozenset({"File"})), "new File(1)")
+
+    def test_sampled_sound_is_renamed_and_midi_is_not(self):
+        text = ("import javax.sound.sampled.*;\nimport javax.sound.midi.Sequencer;\n"
+                "class A { javax.sound.sampled.Clip clip; }")
+        renamed = swing.rewrite(text, text)
+        self.assertIn("import fca.sound.sampled.*;", renamed)
+        self.assertIn("fca.sound.sampled.Clip clip", renamed)
+        self.assertIn("import javax.sound.midi.Sequencer;", renamed)
+
+    @unittest.skipUnless(find_android_jar() and shutil.which("javac"), "needs javac and android.jar")
+    def test_the_runtime_compiles_sound_menus_and_fonts(self):
+        source = self.project({"Probe.java": PROBE})
+        work = Path(tempfile.mkdtemp(dir=self.temp.name))
+        swing.prepare(source, work)
+        built = subprocess.run(
+            ["javac", "-proc:none", "-nowarn", "--release", "17", "--limit-modules", "java.base,java.logging,java.sql,java.xml",
+             "-classpath", find_android_jar(), "-d", work / "classes", *work.rglob("*.java")],
+            capture_output=True, text=True)
+        self.assertEqual(built.returncode, 0, built.stderr)
+
+    @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "needs a JDK")
+    def test_unpacked_resources_are_found_updated_and_saves_are_kept(self):
+        source = self.project({"Probe.java": FILES_PROBE, "res/a.txt": "one", "res/save.txt": "new game"})
+        work = Path(tempfile.mkdtemp(dir=self.temp.name))
+        runtime = Path(swing.__file__).with_name("swingrt") / "fca" / "desktop"
+        classes, private = work / "classes", work / "files"
+        private.mkdir()
+        subprocess.run(["javac", "-d", classes, runtime / "Env.java", runtime / "Disk.java", source / "Probe.java"],
+                       check=True, capture_output=True)
+
+        def launch(version):
+            packed = {name: source / name for name in ("res/a.txt", "res/save.txt")}
+            (source / "res/a.txt").write_text(version)
+            (classes / "res").mkdir(exist_ok=True)
+            for name, path in packed.items():
+                shutil.copy(path, classes / name)
+            (classes / "fca-files.txt").write_bytes(swing.file_index(source, packed))
+            (classes / "only.txt").write_text("classpath")
+            return subprocess.run(["java", "-cp", classes, "fca.desktop.Probe", private],
+                                  check=True, capture_output=True, text=True).stdout
+
+        self.assertEqual(launch("one"), "classpath")
+        (private / "res/save.txt").write_text("level 7")
+        launch("two")
+        self.assertEqual((private / "res/a.txt").read_text(), "two")
+        self.assertEqual((private / "res/save.txt").read_text(), "level 7")
 
     def test_only_code_is_renamed(self):
         source = self.project({"src/game/Game.java": GAME})
