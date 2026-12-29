@@ -294,6 +294,27 @@ class Misc:
     def winfo_id(self):
         return id(self)
 
+    def winfo_pathname(self, identifier, displayof=0):
+        return str(self)
+
+    def winfo_name(self):
+        return self.name
+
+    def winfo_class(self):
+        return type(self).__name__
+
+    def winfo_parent(self):
+        return str(self.master) if self.master else ""
+
+    def winfo_viewable(self):
+        return 1
+
+    def winfo_vrootwidth(self):
+        return self.winfo_screenwidth()
+
+    def winfo_vrootheight(self):
+        return self.winfo_screenheight()
+
     def winfo_rgb(self, color):
         value = _color(color) or (0, 0, 0)
         return tuple(channel * 257 for channel in value[:3])
