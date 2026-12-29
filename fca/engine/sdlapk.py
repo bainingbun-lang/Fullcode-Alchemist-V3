@@ -147,13 +147,33 @@ SDL_Renderer *__real_SDL_CreateRenderer(SDL_Window *, int, unsigned);
 void __real_SDL_SetWindowSize(SDL_Window *, int, int);
 SDL_Renderer *SDL_GetRenderer(SDL_Window *);
 int SDL_RenderSetLogicalSize(SDL_Renderer *, int, int);
+void SDL_RenderWindowToLogical(SDL_Renderer *, int, int, float *, float *);
+unsigned __real_SDL_GetMouseState(int *, int *);
 static int width, height;
+static SDL_Window *shown;
+
+unsigned __wrap_SDL_GetMouseState(int *x, int *y)
+{
+    int window_x, window_y;
+    unsigned buttons = __real_SDL_GetMouseState(&window_x, &window_y);
+    SDL_Renderer *renderer = shown ? SDL_GetRenderer(shown) : 0;
+    if (renderer && width > 0 && height > 0) {
+        float logical_x, logical_y;
+        SDL_RenderWindowToLogical(renderer, window_x, window_y, &logical_x, &logical_y);
+        window_x = (int)logical_x;
+        window_y = (int)logical_y;
+    }
+    if (x) *x = window_x;
+    if (y) *y = window_y;
+    return buttons;
+}
 
 SDL_Window *__wrap_SDL_CreateWindow(const char *title, int x, int y, int w, int h, unsigned flags)
 {
     width = w;
     height = h;
-    return __real_SDL_CreateWindow(title, x, y, w, h, flags | 0x1001u);  /* SDL_WINDOW_FULLSCREEN_DESKTOP */
+    shown = __real_SDL_CreateWindow(title, x, y, w, h, flags | 0x1001u);  /* SDL_WINDOW_FULLSCREEN_DESKTOP */
+    return shown;
 }
 
 SDL_Renderer *__wrap_SDL_CreateRenderer(SDL_Window *window, int index, unsigned flags)
@@ -172,7 +192,7 @@ void __wrap_SDL_SetWindowSize(SDL_Window *window, int w, int h)
     if (renderer && w > 0 && h > 0) SDL_RenderSetLogicalSize(renderer, w, h);
 }
 """
-_SCREEN_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in ("CreateWindow", "CreateRenderer", "SetWindowSize"))
+_SCREEN_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in ("CreateWindow", "CreateRenderer", "SetWindowSize", "GetMouseState"))
 
 
 # gl4es translates desktop OpenGL; it needs an OpenGL ES context and has to be told how to reach it
