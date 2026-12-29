@@ -52,6 +52,27 @@ class PythonApkTests(unittest.TestCase):
                                                     "import tkinter\n", "helper.py": ""})
         self.assertEqual(pythonapk.third_party(source), ["loguru", "numpy"])
 
+    def test_reports_desktop_ctypes_libraries_without_running_code(self):
+        source = write(self.root / "native", {
+            "main.py": """import ctypes
+from ctypes import CDLL as load
+raise RuntimeError()
+ctypes.cdll.LoadLibrary("libaudio.so.0")
+load("/usr/local/lib/libaudio.so.0")
+load("libextra.so.2.3")
+other.LoadLibrary("foreign.dll")
+ctypes.WinDLL(r"C:\\private\\sound.DLL")
+ctypes.CDLL("libplayer.1.dylib")
+ctypes.CDLL("liblog.so")
+ctypes.CDLL(variable)
+ctypes.CDLL("bad\\nname.dll")
+open("data.dll")
+""",
+            "old.py": "import ctypes\nprint 'old'",
+            ".venv/ignored.py": "import ctypes\nctypes.CDLL('ignored.dll')",
+        })
+        self.assertEqual(pythonapk.desktop_libraries(source), ["libaudio.so.0", "libextra.so.2.3", "libplayer.1.dylib", "sound.DLL"])
+
     def test_source_copy_and_direct_zip_exclude_links_and_private_files(self):
         outside = write(self.root / "outside", {"private.py": "import pygame"})
         source = write(self.root / "source", {"app.py": "import tkinter", "data/icon.png": "ok",

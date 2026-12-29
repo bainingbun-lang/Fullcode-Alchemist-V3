@@ -1,6 +1,7 @@
 """APK for a desktop Python program that draws with pygame, tkinter or pyglet."""
 from __future__ import annotations
 
+import ast
 import os
 import re
 import shutil
@@ -34,6 +35,53 @@ def imported(source: Path) -> set[str]:
                 if words:
                     names.add(words[0].split(".")[0])
     return names
+
+
+def _ctypes_loaders(tree: ast.Module) -> set[str]:
+    loaders = {"CDLL", "WinDLL", "PyDLL", "OleDLL", "cdll.LoadLibrary", "windll.LoadLibrary",
+               "pydll.LoadLibrary", "oledll.LoadLibrary"}
+    names = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for item in node.names:
+                if item.name == "ctypes":
+                    names.update(f"{item.asname or item.name}.{loader}" for loader in loaders)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module == "ctypes":
+            for item in node.names:
+                for loader in loaders:
+                    root, dot, tail = loader.partition(".")
+                    if item.name == root:
+                        names.add((item.asname or root) + dot + tail)
+    return names
+
+
+def desktop_libraries(source: Path) -> list[str]:
+    names = set()
+    for path in pygame._python_files(source):
+        text = path.read_text(errors="ignore")
+        if "ctypes" not in text:
+            continue
+        try:
+            tree = ast.parse(text)
+        except (SyntaxError, ValueError, RecursionError):
+            continue
+        loaders = _ctypes_loaders(tree)
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not node.args:
+                continue
+            func = node.func
+            attrs = []
+            while isinstance(func, ast.Attribute):
+                attrs.append(func.attr)
+                func = func.value
+            if not isinstance(func, ast.Name) or ".".join([func.id, *reversed(attrs)]) not in loaders:
+                continue
+            arg = node.args[0]
+            if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                name = arg.value.replace("\\", "/").split("/")[-1]
+                if re.fullmatch(r"[a-zA-Z0-9_.+-]{1,120}\.(?:dll|dylib|so(?:\.[0-9]+)+)", name, re.I):
+                    names.add(name)
+    return sorted(names)
 
 
 def third_party(source: Path) -> list[str]:
@@ -100,6 +148,8 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
         shutil.copytree(source, game, ignore=pygame.excluded_game_files)
         if not (game / script.relative_to(source)).exists():
             raise ValueError(f"--entry is excluded from the APK: {entry}")
+        for library in desktop_libraries(game):
+            print(f"warning: ctypes references {library}. If used on Android, it needs a compatible Android library.")
         runtime = pyrt.build(Path(ndk).resolve(), jobs)
         unpack_data(game)
         extra = Path(temporary) / "site"
