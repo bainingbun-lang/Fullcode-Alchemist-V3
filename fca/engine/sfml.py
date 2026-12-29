@@ -53,6 +53,8 @@ namespace sf
     for axis in "XY":
         text = text.replace(f"static_cast<int>(AMotionEvent_get{axis}(", f"static_cast<int>(scale{axis} * AMotionEvent_get{axis}(")
     text = text.replace("WindowImplAndroid::singleInstance->pushEvent(event);", """
+        if (event.type == Event::Resized)
+            return;
         if ((event.type == Event::TouchBegan || event.type == Event::TouchEnded || event.type == Event::TouchMoved)
             && event.touch.finger == 0)
         {
