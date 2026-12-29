@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import jme, profiles, raylib, rustapk, sdlproject, sfml, terminal
+from fca.engine import jme, profiles, raylib, rustapk, sdlproject, sfml, swing, terminal
 from fca.engine.native import survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -49,6 +49,8 @@ def choose(source: Path) -> str:
     if engine:
         return engine["engine"]
     if any((source / name).is_file() for name in _GRADLE):
+        if swing.detect(source) and not _contains(source, "*.gradle*", r"com\.android|libs\.plugins\.android"):
+            return "swing"
         return "gradle"
     if rustapk.project_root(source):
         return "rust"
@@ -66,6 +68,8 @@ def choose(source: Path) -> str:
         if sdlproject.describe(source):
             return "sdl"
         return "port"
+    if swing.detect(source):
+        return "swing"
     raise ValueError("no APK route for this project: see 'fca build' to compile it without packaging")
 
 
@@ -107,6 +111,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
                                   data=tuple(Path(folder).resolve() for folder in data))
     if (touch or env or marker or data) and route != "survey":
         raise ValueError(f"--touch, --env, --import-data and --data only apply to SDL projects, not to the {route} route")
+    if route == "swing":
+        return swing.package(source, output)
     if route == "sfml":
         return sfml.package(source, output, jobs)
     if route == "raylib":
