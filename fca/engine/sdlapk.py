@@ -156,8 +156,6 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 """
 
 
-# desktop allocators leave slack after a large block; Android's puts a guard page right behind it, so a program
-# that writes one element past its frame buffer runs on a PC and dies on the phone
 _SLACK = """#include <stddef.h>
 #include <stdint.h>
 static size_t room(size_t size) { return size >= 65536 && size < SIZE_MAX - 4096 ? size + 4096 : size; }

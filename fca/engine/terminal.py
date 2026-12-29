@@ -10,6 +10,7 @@ from fca.engine import native, sdlapk
 _RUNTIME = Path(__file__).parent / "ports/terminal"
 _CURSES = re.compile(r'^\s*#\s*include\s*[<"](?:ncursesw?/)?n?curses\.h[>"]', re.M)
 _SYSTEM_PATH = re.compile(rb'(?<=[" ])/(?=(?:var/(?:games|lib|local)|tmp)/)')
+_C_TOKEN = re.compile(rb'''//[^\n]*|/\*.*?\*/|'(?:\\.|[^\\'\n])*'|("(?:\\.|[^\\"\n])*")''', re.S)
 _LOCAL_PATH = re.compile(rb'(?<=")((?:var/(?:games|lib|local)|tmp)/[\w.+/-]*)"')
 _GRAPHICS = re.compile(r'^\s*#\s*include\s*[<"](?:SDL|GL/|GLFW/|raylib\.h)', re.M)
 
@@ -54,9 +55,10 @@ def prepare(source: Path, target: Path):
             raise ValueError(f"unsupported terminal source path: {relative}")
         dest = target / "game" / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
-        content, moved = _SYSTEM_PATH.subn(b"", (source / relative).read_bytes())
+        original = (source / relative).read_bytes()
+        content = _C_TOKEN.sub(lambda token: _SYSTEM_PATH.sub(b"", token[1]) if token[1] else token[0], original)
         dest.write_bytes(content)
-        if moved:
+        if content != original:
             folders.update(path.decode().rsplit("/", 1)[0] for path in _LOCAL_PATH.findall(content))
         code = dest.read_text(errors="replace")
         cancellation |= bool(re.search(r"\bpthread_cancel\s*\(", _code_only(code)))

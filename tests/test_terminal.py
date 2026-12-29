@@ -245,13 +245,18 @@ class TerminalTest(unittest.TestCase):
         (self.source / "scores.c").write_text(
             'const char *dir="/var/games/demo/save/";\n'
             'const char *make="mkdir -p /var/games/demo/save";\n'
-            'const char *other="/proc/self/var/games/";\n')
+            'const char *other="/proc/self/var/games/";\n'
+            '/* don\'t touch /tmp/note */\n'
+            '// "/tmp/line"\n'
+            'char quote=\'"\'; int ratio=a /tmp/b;\n')
         target = self.root / "generated"
         terminal.prepare(self.source, target)
         code = (target / "game" / "scores.c").read_text()
         self.assertIn('"var/games/demo/save/"', code)
         self.assertIn('"mkdir -p var/games/demo/save"', code)
         self.assertIn('"/proc/self/var/games/"', code)
+        for kept in ("touch /tmp/note */", '// "/tmp/line"', "a /tmp/b;"):
+            self.assertIn(kept, code)
         self.assertIn('"var/games/demo/save",', (target / "include" / "fca_folders.h").read_text())
 
     def test_packaging(self):
