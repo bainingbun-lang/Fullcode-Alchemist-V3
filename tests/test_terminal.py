@@ -145,6 +145,62 @@ int main(int argc, char **argv)
 """
 
 
+_OVER = r"""
+#include <assert.h>
+#include <curses.h>
+#include <pthread.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int holding(void)
+{
+    return (mvinch(0,3)&A_CHARTEXT)=='7' && (mvinch(LINES-2,0)&A_CHARTEXT)=='e' &&
+           (mvinch(LINES-1,0)&A_CHARTEXT)=='S';
+}
+
+static void tap(void)
+{
+    SDL_Event e={.type=SDL_FINGERDOWN};
+    SDL_PushEvent(&e);
+    e.type=SDL_FINGERUP;
+    SDL_PushEvent(&e);
+}
+
+static void *player(void *arg)
+{
+    (void)arg;
+    SDL_Event up={.type=SDL_FINGERUP};
+    for (int i=0; !holding(); ++i) { assert(i<300); usleep(10000); }
+    usleep(100000);
+    SDL_PushEvent(&up);
+    tap();
+    usleep(900000);
+    assert(holding());
+    SDL_PushEvent(&up);
+    usleep(100000);
+    assert(write(3,"waited",6)==6);
+    tap();
+    return NULL;
+}
+
+int main(int argc, char **argv)
+{
+    pthread_t thread;
+    assert(initscr());
+    mvaddstr(1,3,"7");
+    mvaddstr(LINES-1,0,"end");
+    refresh();
+    erase();
+    assert(!pthread_create(&thread,NULL,player,NULL));
+    endwin();
+    printf("\033[1mScore: %d\033[0m\n",7);
+    if (argc>1) exit(3);
+    (void)argv;
+}
+"""
+
+
 class TerminalTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -242,6 +298,26 @@ int main(void)
         (self.source / "bad${name}.c").touch()
         with self.assertRaises(ValueError):
             terminal.prepare(self.source, self.root / "generated")
+
+    @unittest.skipUnless(shutil.which("cmake") and shutil.which("pkg-config") and
+                         subprocess.run(["pkg-config", "--exists", "sdl2"]).returncode == 0, "needs SDL2 and CMake")
+    def test_last_screen_waits_for_a_new_press(self):
+        (self.source / "main.c").write_text(_OVER)
+        target, build = self.root / "generated", self.root / "build"
+        terminal.prepare(self.source, target)
+        script = target / "CMakeLists.txt"
+        wrapped = "if(ANDROID)\ntarget_link_options"
+        self.assertIn(wrapped, script.read_text())
+        script.write_text(script.read_text().replace(wrapped, "if(TRUE)\ntarget_link_options"))
+        subprocess.run(["cmake", "-S", target, "-B", build, "-DCMAKE_C_FLAGS=-include SDL2/SDL.h -pthread",
+                        "-DCMAKE_EXE_LINKER_FLAGS=-pthread"], check=True)
+        subprocess.run(["cmake", "--build", build], check=True)
+        executable, = build.glob("terminal*")
+        env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software")
+        for args, code in (([], 0), (["exit"], 3)):
+            done = subprocess.run(["sh", "-c", 'exec "$@" 3>&1 >/dev/null', "sh", executable, *args],
+                                  capture_output=True, timeout=10, env=env)
+            self.assertEqual((done.returncode, done.stdout), (code, b"waited"), done.stderr)
 
     @unittest.skipUnless(shutil.which("cmake") and shutil.which("pkg-config") and
                          subprocess.run(["pkg-config", "--exists", "sdl2"]).returncode == 0, "needs SDL2 and CMake")

@@ -1,5 +1,7 @@
 #include <SDL.h>
 #include <stdarg.h>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <fca_terminal.h>
 #include "font.h"
 
@@ -9,7 +11,7 @@ static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static Uint32 pixels[HEIGHT][WIDTH], palette[COLORS];
 static struct { int fg, bg; } pairs[COLOR_PAIRS];
-static chtype cells[LINES][COLS];
+static chtype cells[LINES][COLS], visible[LINES][COLS];
 static WINDOW screen;
 WINDOW *stdscr = &screen;
 static bool dirty, shift;
@@ -17,7 +19,9 @@ static int cursor;
 static mmask_t mouse_mask;
 static MEVENT mouse_event;
 static bool pressed;
-static SDL_threadID owner;
+static SDL_threadID owner, program;
+static bool started, holding, held, quitting;
+static int output=-1, console=-1;
 static const char *keys[] = {
     "1","2","3","4","5","6","7","8","9","0","Esc","Del",
     "q","w","e","r","t","y","u","i","o","p","Up","Tab",
@@ -50,6 +54,33 @@ static int letter(int c)
     return shift && c >= 'a' && c <= 'z' ? c-'a'+'A' : c;
 }
 
+static size_t printed(char *text, size_t size)
+{
+    if (output<0) return 0;
+    fflush(stdout);
+    fflush(stderr);
+    off_t end=lseek(output,0,SEEK_END);
+    if (end<=0) return 0;
+    for (off_t at=0; at<end;) {
+        ssize_t count=pread(output,text,size-1,at);
+        if (count<=0 || write(console,text,count)!=count) break;
+        at+=count;
+    }
+    ssize_t count=pread(output,text,size-1,end>(off_t)size-1 ? end-(off_t)size+1 : 0);
+    if (ftruncate(output,0) || lseek(output,0,SEEK_SET)) return 0;
+    text[count>0 ? count : 0]=0;
+    return count>0 ? count : 0;
+}
+
+static void banner(void)
+{
+    const char *s="Toca o pulsa una tecla para salir";
+    int len=SDL_strlen(s);
+    fill(0,GRID,WIDTH,HEIGHT-GRID,0x243042);
+    for (int i=0; i<len; ++i)
+        glyph((WIDTH-len*CW)/2+i*CW,GRID+(HEIGHT-GRID-CH)/2,s[i],0xffffff,false);
+}
+
 static void keyboard(void)
 {
     for (int k=0; k<48; ++k) {
@@ -65,7 +96,12 @@ static void keyboard(void)
 int refresh(void)
 {
     if (!renderer || !texture) return ERR;
+    if (!holding) {
+        char text[512];
+        printed(text,sizeof(text));
+    }
     if (!dirty) return OK;
+    SDL_memcpy(visible,cells,sizeof(cells));
     for (int row=0; row<LINES; ++row) {
         for (int col=0; col<COLS; ++col) {
             chtype a=cells[row][col];
@@ -79,7 +115,8 @@ int refresh(void)
                 fill(x,y+CH-2,CW,2,fg);
         }
     }
-    keyboard();
+    if (holding) banner();
+    else keyboard();
     if (SDL_UpdateTexture(texture,NULL,pixels,WIDTH*sizeof(Uint32)) < 0) return ERR;
     SDL_RenderClear(renderer);
     SDL_RenderCopy(renderer,texture,NULL,NULL);
@@ -100,20 +137,28 @@ int endwin(void)
     return OK;
 }
 
-WINDOW *initscr(void)
+static bool display(void)
 {
-    if (window) return stdscr;
     SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");
-    if (SDL_Init(SDL_INIT_VIDEO) < 0) return NULL;
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) return false;
     window=SDL_CreateWindow("Terminal",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,WIDTH,HEIGHT,0);
     if (window) renderer=SDL_CreateRenderer(window,-1,0);
     if (renderer && SDL_RenderSetLogicalSize(renderer,WIDTH,HEIGHT)==0)
         texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB888,SDL_TEXTUREACCESS_STREAMING,WIDTH,HEIGHT);
     if (!texture) {
         endwin();
-        return NULL;
+        return false;
     }
     owner=SDL_ThreadID();
+    dirty=true;
+    return true;
+}
+
+WINDOW *initscr(void)
+{
+    if (window) return stdscr;
+    if (!display()) return NULL;
+    started=true;
     mouse_mask=0;
     mouse_event.bstate=0;
     pressed=false;
@@ -195,6 +240,13 @@ int attron(chtype a)
 int attroff(chtype a) { return attrset(screen.attr & ~a); }
 chtype inch(void) { return cells[screen.y][screen.x]; }
 
+static int scroll_up(void)
+{
+    SDL_memmove(cells[0],cells[1],sizeof(cells)-sizeof(cells[0]));
+    for (int x=0; x<COLS; ++x) cells[LINES-1][x]=screen.bg;
+    return move(LINES-1,0);
+}
+
 int addch(chtype c)
 {
     dirty=true;
@@ -214,6 +266,7 @@ int addch(chtype c)
         cells[screen.y][screen.x]=c | (screen.attr & ~A_COLOR);
         if (screen.x+1<COLS) return move(screen.y,screen.x+1);
     }
+    if (holding && screen.y+1==LINES) return scroll_up();
     return move(screen.y+1,0);
 }
 
@@ -402,7 +455,7 @@ int wgetch(WINDOW *win)
         if (!(ms==0 ? SDL_PollEvent(&event) : SDL_WaitEventTimeout(&event,ms))) return ERR;
         int code=ERR;
         switch (event.type) {
-            case SDL_QUIT: endwin(); exit(0);
+            case SDL_QUIT: quitting=true; endwin(); exit(0);
             case SDL_KEYDOWN: code=key(event.key.keysym); break;
             case SDL_FINGERDOWN:
             case SDL_FINGERUP:
@@ -422,4 +475,107 @@ int wgetch(WINDOW *win)
         }
         if (code!=ERR) return code;
     }
+}
+
+static bool blank(int row)
+{
+    for (int x=0; x<COLS; ++x)
+        if ((cells[row][x]&A_CHARTEXT)!=' ' || (cells[row][x]&(A_COLOR|A_REVERSE))) return false;
+    return true;
+}
+
+static void transcript(char *text, size_t size)
+{
+    while (size && SDL_isspace((unsigned char)text[size-1])) text[--size]=0;
+    if (!size) return;
+    int row=LINES;
+    while (row && blank(row-1)) --row;
+    screen.attr=0;
+    screen.bg=' ';
+    if (row==LINES) scroll_up();
+    else move(row,0);
+    char *out=text;
+    for (char *in=text;; ++in) {
+        unsigned char c=*in;
+        if (c==27 || c=='\n' || !c) {
+            *out=0;
+            addstr(text);
+            out=text;
+            if (!c) return;
+            if (c=='\n') addch('\n');
+            else if (in[1]=='[') {
+                char *first=in+2;
+                for (in=first; *in && (*in<'@' || *in>'~'); ++in);
+                if (*in=='J' && (*first=='2' || *first=='3')) erase();
+                if (!*in) --in;
+            } else if (in[1]) ++in;
+        } else if (c>=32 || c=='\t' || c=='\r' || c=='\b') *out++=c;
+    }
+}
+
+static void await(void)
+{
+    Uint32 ready=SDL_GetTicks()+700;
+    int armed=0;
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_KEYDOWN,SDL_MULTIGESTURE);
+    for (;;) {
+        SDL_Event event;
+        if (!SDL_WaitEvent(&event)) return;
+        bool late=SDL_TICKS_PASSED(SDL_GetTicks(),ready);
+        switch (event.type) {
+            case SDL_QUIT: return;
+            case SDL_KEYDOWN: if (late && !event.key.repeat) armed=SDL_KEYUP; break;
+            case SDL_FINGERDOWN: if (late) armed=SDL_FINGERUP; break;
+            case SDL_MOUSEBUTTONDOWN:
+                if (late && event.button.which!=SDL_TOUCH_MOUSEID) armed=SDL_MOUSEBUTTONUP;
+                break;
+            case SDL_WINDOWEVENT:
+            case SDL_RENDER_TARGETS_RESET:
+                dirty=true;
+                refresh();
+                break;
+            default: if (armed && event.type==(Uint32)armed) return; break;
+        }
+    }
+}
+
+static void hold(void)
+{
+    static char text[LINES*COLS*2];
+    if (held || quitting || SDL_ThreadID()!=program) return;
+    held=true;
+    size_t size=printed(text,sizeof(text));
+    if (!started && !size) return;
+    if (started ? !window && !display() : !initscr()) return;
+    holding=true;
+    if (started) SDL_memcpy(cells,visible,sizeof(cells));
+    cursor=0;
+    transcript(text,size);
+    dirty=true;
+    refresh();
+    await();
+    holding=false;
+    endwin();
+}
+
+int __real_main(int argc, char **argv) __attribute__((weak));
+
+int __wrap_main(int argc, char **argv)
+{
+    static bool registered;
+    program=SDL_ThreadID();
+    started=held=quitting=false;
+    if (output<0) {
+        output=syscall(SYS_memfd_create,"fca-output",0);
+        console=dup(1);
+        if (output>=0 && console>=0) {
+            dup2(output,1);
+            dup2(output,2);
+        }
+    }
+    if (!registered) registered=!atexit(hold);
+    int result=__real_main(argc,argv);
+    hold();
+    return result;
 }
