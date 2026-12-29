@@ -122,11 +122,13 @@ _ENTRY = """#include <stdlib.h>
 #include <unistd.h>
 int main(int, char **);
 void SDL_SetMainReady(void);
+const char *SDL_AndroidGetInternalStoragePath(void) __attribute__((weak));
 __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 {
     SDL_SetMainReady();
     setenv("SDL_ACCELEROMETER_AS_JOYSTICK", "0", 0);  // tilting the phone must not steer a desktop game
     const char *data = getenv("FCA_DATA");
+    if (!data && SDL_AndroidGetInternalStoragePath) data = SDL_AndroidGetInternalStoragePath();
     if (data) { setenv("HOME", data, 1); chdir(data); }
     return main(argc, argv);
 }
