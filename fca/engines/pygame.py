@@ -107,8 +107,8 @@ def candidates(source: Path, module: str = "pygame") -> list[str]:
     tiers = (
         [path for path in guarded if path.parent == source and path in users],
         [path for path in runs if path.parent == source],
-        launchers,
         packages,
+        launchers,
         [path for path in files if path.name in ENTRY_NAMES],
         [path for path in guarded if path.parent == source],
         [path for path in guarded if path in users],
