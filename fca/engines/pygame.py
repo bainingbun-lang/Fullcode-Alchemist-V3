@@ -42,24 +42,52 @@ def _python_files(source: Path):
             yield path
 
 
+def imports(source: Path, module: str) -> list[Path]:
+    pattern = re.compile(rf"^\s*(?:import\s+(?:[\w.]+\s*,\s*)*{module}\b|from\s+{module}\b)", re.M)
+    return [path for path in _python_files(source) if pattern.search(path.read_text(errors="ignore"))]
+
+
 def detect(source: Path) -> dict | None:
-    pattern = re.compile(r"^\s*(?:import\s+pygame|from\s+pygame\b)", re.M)
-    for path in _python_files(source):
-        if pattern.search(path.read_text(errors="ignore")):
-            return {"engine": "pygame", "version": None, "entry": find_entry(source)}
+    if imports(source, "pygame"):
+        return {"engine": "pygame", "version": None, "entry": find_entry(source)}
     return None
 
 
-def find_entry(source: Path) -> str | None:
+def candidates(source: Path, module: str = "pygame") -> list[str]:
     source = Path(source)
     for name in ENTRY_NAMES:
         if (source / name).is_file():
-            return name
-    for path in _python_files(source):
-        text = path.read_text(errors="ignore")
-        if "pygame" in text and re.search(r"__name__\s*==\s*['\"]__main__['\"]", text):
-            return path.relative_to(source).as_posix()
-    return None
+            return [name]
+    files = list(_python_files(source))
+    users = set(imports(source, module))
+    texts = {path: path.read_text(errors="ignore") for path in files}
+    guarded = [path for path in files if re.search(r"__name__\s*==\s*['\"]__main__['\"]", texts[path])]
+    runs = [path for path in users if re.search(r"^[\w.]+\(|mainloop\(|\.run\(\)", texts[path], re.M)]
+    packages = [path for path in files if path.name == "__main__.py" and path.parent != source]
+    tiers = (
+        [path for path in guarded if path.parent == source and path in users],
+        [path for path in runs if path.parent == source],
+        packages,
+        [path for path in files if path.name in ENTRY_NAMES],
+        [path for path in guarded if path.parent == source],
+        [path for path in guarded if path in users],
+        runs,
+    )
+    for tier in tiers:
+        if tier:
+            return sorted("-m " + path.parent.relative_to(source).as_posix().replace("/", ".")
+                          if path.name == "__main__.py" else path.relative_to(source).as_posix() for path in tier)
+    return []
+
+
+def find_entry(source: Path, module: str = "pygame") -> str | None:
+    found = candidates(source, module)
+    return found[0] if found else None
+
+
+def package_id(label: str) -> str:
+    name = re.sub(r"[^a-z0-9]+", "", label.lower()) or "game"
+    return "org.fca.pygame." + ("app" + name if name[0].isdigit() else name)
 
 
 def library_name(original: str) -> str:
@@ -140,23 +168,26 @@ def _zip_tree(archive: zipfile.ZipFile, base: Path, prefix: str) -> None:
             archive.write(path, prefix + path.relative_to(base).as_posix())
 
 
-def _python_zip(runtime: Path, source: Path, entry: str, target: Path) -> None:
+def _python_zip(runtime: Path, source: Path, entry: str, target: Path, extra: tuple[Path, ...] = ()) -> None:
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         _zip_tree(archive, runtime / "python", "")
         _zip_tree(archive, runtime / "site-packages", "site-packages/")
         _zip_tree(archive, Path(source), "game/")
+        for folder in extra:
+            _zip_tree(archive, folder, "site-packages/")
         archive.writestr("entry.txt", entry)
 
 
 def package(source: Path, runtime: Path, sdl_library: Path, sdl_include: Path, sdl_java: Path, sysroot: Path,
             android_jar: Path, output: Path, name: str | None = None, entry: str | None = None,
-            keystore: Path | None = None, python_include: Path | None = None, runner=subprocess.run) -> Path:
+            keystore: Path | None = None, python_include: Path | None = None, runner=subprocess.run,
+            module: str = "pygame", extra: tuple[Path, ...] = ()) -> Path:
     source, runtime, output = Path(source), Path(runtime), Path(output)
-    entry = entry or find_entry(source)
-    if detect(source) is None or entry is None:
-        raise ValueError(f"{source} is not a pygame project with a runnable entry script (use --entry)")
+    entry = entry or find_entry(source, module)
+    if not imports(source, module) or entry is None:
+        raise ValueError(f"{source} is not a {module} project with a runnable entry script (use --entry)")
     label = name or source.resolve().name
-    package_name = "org.fca.pygame." + (re.sub(r"[^a-z0-9]+", "", label.lower()) or "game")
+    package_name = package_id(label)
     python_include = Path(python_include or sysconfig.get_paths()["include"])
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="fca-pygame-") as temporary:
@@ -183,7 +214,7 @@ def package(source: Path, runtime: Path, sdl_library: Path, sdl_include: Path, s
                 "--target-sdk-version", "34", "--version-code", "1", "--version-name", "1.0", "-I", str(android_jar)],
                check=True, capture_output=True)
         bundle = work / "python.zip"
-        _python_zip(runtime, source, entry, bundle)
+        _python_zip(runtime, source, entry, bundle, extra)
         unsigned = work / "unsigned.apk"
         with zipfile.ZipFile(base) as original, zipfile.ZipFile(unsigned, "w") as target:
             for info in original.infolist():

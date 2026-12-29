@@ -201,7 +201,7 @@ def main(argv=None) -> int:
             if engine is None:
                 raise ValueError("no supported game engine found; for C/C++ projects use transmute")
             if engine["engine"] == "pygame":
-                raise ValueError("pygame project detected: use 'fca pygame-runtime' once, then 'fca pygame' (see the README)")
+                raise ValueError("pygame project detected: use 'fca apk' (see the README)")
             if engine["engine"] == "rpgmaker":
                 jar = args.android_jar or find_android_jar()
                 if jar is None:

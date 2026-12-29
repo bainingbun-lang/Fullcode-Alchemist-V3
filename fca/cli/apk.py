@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import allegro, jme, profiles, raylib, rustapk, sdlproject, sfml, swing, terminal
+from fca.engine import allegro, jme, profiles, pythonapk, raylib, rustapk, sdlproject, sfml, swing, terminal
 from fca.engine.native import _USES_SDL2, survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -35,6 +35,7 @@ def add_apk(commands) -> None:
     make.add_argument("--data", type=Path, action="append", default=[],
                       help="SDL and Allegro 5 only: folder copied into the folder the game starts in")
     make.add_argument("--arg", action="append", default=[], help="Rust SDL2 only: argument given to the program")
+    make.add_argument("--entry", help="Python only: script to start, relative to the source, or '-m package'")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
 
@@ -73,6 +74,9 @@ def choose(source: Path) -> str:
         return "port"
     if swing.detect(source):
         return "swing"
+    python = pythonapk.kind(source)
+    if python:
+        return python
     raise ValueError("no APK route for this project: see 'fca build' to compile it without packaging")
 
 
@@ -90,7 +94,7 @@ def jme_application(source: Path) -> str:
 
 
 def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=(), touch=None,
-             env=(), marker=None, data=(), arguments=()) -> Path:
+             env=(), marker=None, data=(), arguments=(), entry=None) -> Path:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
@@ -124,8 +128,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         return raylib.package(source, output, jobs)
     if route == "profile":
         return profiles.build(profiles.find(source), source, output, jobs=jobs)
-    if route == "pygame":
-        raise ValueError("pygame needs its runtime first: 'fca pygame-runtime', then 'fca pygame' (see the README)")
+    if route in pythonapk.KINDS:
+        return pythonapk.package(source, output, route, jobs, entry=entry)
     if route in ("renpy", "rpgmaker"):
         # these two packagers take the APK file, not a folder
         output.mkdir(parents=True, exist_ok=True)
@@ -179,5 +183,5 @@ def run_apk(args) -> int:
     print(make_apk(args.source, args.output, trust=args.trust, online=args.online, jobs=args.jobs,
                    engine_version=args.engine_version, defines=args.define, touch=args.touch,
                    env=args.env, marker=args.import_data,
-                   data=args.data, arguments=args.arg))
+                   data=args.data, arguments=args.arg, entry=args.entry))
     return 0

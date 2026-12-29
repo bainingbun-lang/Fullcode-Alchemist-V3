@@ -1,0 +1,101 @@
+"""APK for a desktop Python program that draws with pygame, tkinter or pyglet."""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+from fca.engine import pyrt
+from fca.engines import find_android_jar, pygame
+
+SHIMS = Path(__file__).resolve().parents[2] / "runtime" / "engines" / "python"
+KINDS = ("pygame", "pyglet", "tkinter")
+_PROVIDED = {"pygame", "tkinter", "turtle", "pyglet", "PIL", "fca_touch"}
+_IMPORT = re.compile(r"^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[\w.]*[ \t]+import|import[ \t]+([\w. \t,]+))", re.M)
+
+
+def kind(source: Path) -> str | None:
+    for name in KINDS:
+        if pygame.imports(source, name):
+            return name
+    return "tkinter" if pygame.imports(source, "turtle") else None
+
+
+def imported(source: Path) -> set[str]:
+    names = set()
+    for path in pygame._python_files(source):
+        for match in _IMPORT.finditer(path.read_text(errors="ignore")):
+            for item in (match[1] or match[2] or "").split(","):
+                words = item.strip().split()
+                if words:
+                    names.add(words[0].split(".")[0])
+    return names
+
+
+def third_party(source: Path) -> list[str]:
+    local = {path.stem for path in Path(source).rglob("*.py")} | {path.name for path in Path(source).rglob("*") if path.is_dir()}
+    return sorted(imported(source) - local - _PROVIDED - set(sys.stdlib_module_names) - set(sys.builtin_module_names))
+
+
+def entry_module(source: Path, route: str) -> str:
+    if route == "tkinter" and not pygame.imports(source, "tkinter"):
+        return "turtle"
+    return route
+
+
+def choose_entry(source: Path, route: str) -> str:
+    found = pygame.candidates(source, entry_module(source, route))
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise ValueError(f"several programs could start the app, choose one with --entry: {', '.join(found)}")
+    raise ValueError("no runnable script found: name it with --entry")
+
+
+def unpack_data(game: Path) -> None:
+    """Folders a program reads but the repository only ships zipped, as folder.zip."""
+    code = "\n".join(path.read_text(errors="ignore") for path in game.rglob("*.py"))
+    for archive in list(game.rglob("*.zip")):
+        folder = archive.with_suffix("")
+        if folder.exists() or not re.search(rf"['\"/\\]{re.escape(folder.name)}[/\\]", code):
+            continue
+        with zipfile.ZipFile(archive) as package:
+            names = package.namelist()
+            inside = all(name.startswith(folder.name + "/") for name in names)
+            package.extractall(archive.parent if inside else folder)
+
+
+def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | None = None) -> Path:
+    source, output = Path(source), Path(output)
+    jar = find_android_jar()
+    ndk = os.environ.get("ANDROID_NDK_HOME")
+    if not jar or not ndk:
+        raise ValueError("Python apps require ANDROID_JAR and ANDROID_NDK_HOME")
+    entry = entry or choose_entry(source, route)
+    script = source / (entry[3:].replace(".", "/") if entry.startswith("-m ") else entry)
+    if not script.exists() or not script.resolve().is_relative_to(source.resolve()):
+        raise ValueError(f"--entry is not inside the source: {entry}")
+    runtime = pyrt.build(Path(ndk).resolve(), jobs)
+    output.mkdir(parents=True, exist_ok=True)
+    name = source.resolve().name
+    apk = output / f"{pygame.package_id(name).rsplit('.', 1)[1]}.apk"
+    with tempfile.TemporaryDirectory(prefix="fca-python-") as temporary:
+        game = Path(temporary) / "game"
+        shutil.copytree(source, game, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.apk"),
+                        ignore_dangling_symlinks=True)
+        unpack_data(game)
+        extra = Path(temporary) / "site"
+        shutil.copytree(SHIMS, extra, ignore=shutil.ignore_patterns("__pycache__"))
+        for module in third_party(source):
+            if module in pyrt.WHEELS:
+                print(f"adding {', '.join(pyrt.wheel(module, extra))}")
+            else:
+                print(f"warning: {module} is not available for Android; the app will fail if it needs it")
+        sysroot = Path(ndk).resolve() / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+        return pygame.package(game, runtime.folder, runtime.sdl_library, runtime.sdl_include, runtime.sdl_java, sysroot,
+                              jar, apk, name=name, entry=entry, python_include=runtime.python_include,
+                              module=entry_module(source, route), extra=(extra,))
