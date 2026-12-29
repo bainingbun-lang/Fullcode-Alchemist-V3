@@ -186,9 +186,11 @@ SDL_Window *__wrap_SDL_CreateWindow(const char *title, int x, int y, int w, int 
 {
     width = w;
     height = h;
+#ifdef FCA_ORIENT
     if (w != h)
         SDL_SetHintWithPriority("SDL_IOS_ORIENTATIONS",
                                 w > h ? "LandscapeLeft LandscapeRight" : "Portrait PortraitUpsideDown", 0);
+#endif
     shown = __real_SDL_CreateWindow(title, x, y, w, h, flags | 0x1001u);  /* SDL_WINDOW_FULLSCREEN_DESKTOP */
     return shown;
 }

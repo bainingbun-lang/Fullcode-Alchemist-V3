@@ -46,6 +46,6 @@ int main(void)
 @pytest.mark.skipif(not shutil.which("cc"), reason="no C compiler")
 def test_window_shape_decides_the_orientation(tmp_path):
     source = tmp_path / "screen.c"
-    source.write_text(sdlapk._SCREEN + _STUBS)
+    source.write_text("#define FCA_ORIENT 1\n" + sdlapk._SCREEN + _STUBS)
     subprocess.run(["cc", "-std=c11", source, "-o", tmp_path / "screen"], check=True)
     subprocess.run([tmp_path / "screen"], check=True)

@@ -283,7 +283,7 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
                 shutil.copy2(gfx, project / "objects/libSDL2_gfx.a")
                 search.append(project / "objects")
             objects += [compile_c("fca_entry", sdlapk.entry_source(tuple(env))),
-                        compile_c("fca_screen", sdlapk._SCREEN)]
+                        compile_c("fca_screen", "#define FCA_ORIENT 1\n" + sdlapk._SCREEN)]
             flags += [*sdlapk._SCREEN_WRAPS, "-Wl,-u,SDL_main"]
         flags += [*map(str, objects), "-llog"]
         if engine != "miniquad":
