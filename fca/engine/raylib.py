@@ -59,7 +59,7 @@ def _library(root: Path, deps: Path) -> Path:
     for folder in candidates:
         if not override and folder.is_relative_to(root) and not folder.resolve().is_relative_to(root):
             continue
-        if all((folder / name).is_file() for name in ["raylib.h", *(m + ".c" for m in _MODULES)]):
+        if all((folder / name).is_file() and not (folder / name).is_symlink() for name in ["raylib.h", *(m + ".c" for m in _MODULES)]):
             return folder
     raise ValueError("missing raylib sources: set FCA_RAYLIB_SRC to the raylib src directory")
 
@@ -95,7 +95,8 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     units = [p for p in files if p.suffix.lower() in CXX_SUFFIXES | {".c"}]
     includes = sorted({p.parent for p in files if p.suffix.lower() in _CODE} | {root})
     work = output / "raylib"
-    work.mkdir(parents=True, exist_ok=False)
+    output.mkdir(parents=True)
+    work.mkdir()
     aliases = work / "include"
     aliases.mkdir()
     (aliases / "raylib").symlink_to(library, target_is_directory=True)

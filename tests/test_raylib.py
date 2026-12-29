@@ -105,3 +105,10 @@ void android_main(void) { main(); }
         self.assertEqual((work / "assets/resources/level.json").read_text(), "{}")
         self.assertFalse((work / "assets/leak.png").exists())
         self.assertFalse((work / "assets/secret.json").exists())
+
+    def test_reject_linked_library_unit(self):
+        for module in raylib._MODULES:
+            self.write(f"raylib/src/{module}.c", "")
+        (self.root / "raylib/src/raylib.h").symlink_to(self.root / "include/game.h")
+        with self.assertRaises(ValueError):
+            raylib._library(self.root, self.base)
