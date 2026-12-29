@@ -9,6 +9,9 @@ from fca.engine import native, sdlapk
 
 _RUNTIME = Path(__file__).parent / "ports/terminal"
 _CURSES = re.compile(r'^\s*#\s*include\s*[<"](?:ncursesw?/)?n?curses\.h[>"]', re.M)
+_SYSTEM_PATH = re.compile(rb'(?<=[" ])/(?=(?:var/(?:games|lib|local)|tmp)/)')
+_C_TOKEN = re.compile(rb'''//[^\n]*|/\*.*?\*/|'(?:\\.|[^\\'\n])*'|("(?:\\.|[^\\"\n])*")''', re.S)
+_LOCAL_PATH = re.compile(rb'(?<=")((?:var/(?:games|lib|local)|tmp)/[\w.+/-]*)"')
 _GRAPHICS = re.compile(r'^\s*#\s*include\s*[<"](?:SDL|GL/|GLFW/|raylib\.h)', re.M)
 
 
@@ -46,12 +49,17 @@ def prepare(source: Path, target: Path):
     includes = {"game"}
     rows, columns = 30, 80
     cancellation = False
+    folders = {"tmp"}
     for relative in _files(source):
         if not re.fullmatch(r"[\w ./+()-]+", relative.as_posix()):
             raise ValueError(f"unsupported terminal source path: {relative}")
         dest = target / "game" / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source / relative, dest)
+        original = (source / relative).read_bytes()
+        content = _C_TOKEN.sub(lambda token: _SYSTEM_PATH.sub(b"", token[1]) if token[1] else token[0], original)
+        dest.write_bytes(content)
+        if content != original:
+            folders.update(path.decode().rsplit("/", 1)[0] for path in _LOCAL_PATH.findall(content))
         code = dest.read_text(errors="replace")
         cancellation |= bool(re.search(r"\bpthread_cancel\s*\(", _code_only(code)))
         for height, width in re.findall(r"\\(?:e|033|x1[bB])\[8;(\d{1,3});(\d{1,3})t", code):
@@ -63,6 +71,10 @@ def prepare(source: Path, target: Path):
             includes.add((Path("game") / relative.parent).as_posix())
     if not units:
         raise ValueError("terminal requires C sources")
+    made = {"/".join(parts[:end]) for parts in (folder.split("/") for folder in folders)
+            for end in range(1, len(parts) + 1) if ".." not in parts}
+    listed = "".join(f'"{folder}",' for folder in sorted(made))
+    (target / "include" / "fca_folders.h").write_text(f"static const char *fca_folders[]={{{listed}0}};\n")
     for folder in ("", "ncurses", "ncursesw"):
         for header in ("curses.h", "ncurses.h"):
             path = target / "include" / folder / header
@@ -97,6 +109,9 @@ def build(source: Path, output: Path, jobs: int, data=(), env=(), touch=None, ma
     report = native.survey(output / "terminal", output, jobs=jobs, sysroot=sysroot)
     if not report["configured"]:
         raise ValueError(f"terminal configuration failed: see {output / 'survey.json'}")
+    if report.get("compiled", 0) < report.get("units", 0):
+        reason = report["gaps"][0]["key"] if report["gaps"] else "unknown error"
+        raise ValueError(f"terminal compilation failed: {reason}; see {output / 'build.log'}")
     apk = sdlapk.package(output / "build", output, sysroot, tuple(Path(p).resolve() for p in data),
                          touch, tuple(env), marker, internet=False)
     report["apk"] = str(apk)

@@ -111,7 +111,9 @@ def _check_resources(source: Path, name: str) -> None:
     except ElementTree.ParseError as error:
         raise ValueError(f"invalid resource file {name}: {error}") from error
     root = source.resolve()
-    for element in tree.iter("file"):
+    for element in tree.iter():
+        if element.tag.rsplit("}", 1)[-1] != "file":
+            continue
         entry = element.text or ""
         for written in (entry, entry.strip()):
             target = root / posixpath.dirname(name) / written

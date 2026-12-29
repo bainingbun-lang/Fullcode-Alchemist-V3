@@ -43,6 +43,8 @@ int main(int argc, char **argv)
     assert(init_color(10,0,1000,0)==OK);
     assert(init_pair(4,10,-1)==OK);
     assert(init_pair(4,256,0)==ERR);
+    assert(assume_default_colors(7,0)==OK);
+    assert(assume_default_colors(300,0)==ERR);
     attron(COLOR_PAIR(4)|A_BOLD);
     mvprintw(2,3,"hp %d",health());
     assert(mvinch(2,6)==('7'|COLOR_PAIR(4)|A_BOLD));
@@ -70,6 +72,9 @@ int main(int argc, char **argv)
     assert((mvinch(3,8)&A_CHARTEXT)=='<');
     assert((mvinch(3,9)&A_CHARTEXT)=='-');
     assert((mvinch(3,10)&A_CHARTEXT)=='|');
+    assert(mvaddstr(5,0,"╭═║╯░▒☆　１🚩💣|") == OK);
+    const char *drawn="+=|+:#*  1 F * |";
+    for (int i=0; drawn[i]; ++i) assert((mvinch(5,i)&A_CHARTEXT)==(unsigned char)drawn[i]);
     attrset(0);
     mvaddstr(3,5,"▀▄");
     assert(refresh()==OK);
@@ -226,6 +231,33 @@ class TerminalTest(unittest.TestCase):
         extra.unlink()
         (self.source / "main.c").write_text("#include <ncurses.h>\nint main(void){/* initscr(); */return 0;}")
         self.assertEqual(choose(self.source), "port")
+
+    def test_compile_failure_names_the_error(self):
+        report = {"configured": True, "compiled": 1, "units": 2, "gaps": [{"key": "undeclared thing"}]}
+        with patch.object(terminal.native, "ndk_sysroot", return_value=self.root), \
+             patch.object(terminal.native, "survey", return_value=report), \
+             patch.object(terminal.sdlapk, "package") as package:
+            with self.assertRaisesRegex(ValueError, "undeclared thing"):
+                make_apk(self.source, self.root / "result", jobs=1)
+            package.assert_not_called()
+
+    def test_system_folders_move_into_the_app(self):
+        (self.source / "scores.c").write_text(
+            'const char *dir="/var/games/demo/save/";\n'
+            'const char *make="mkdir -p /var/games/demo/save";\n'
+            'const char *other="/proc/self/var/games/";\n'
+            '/* don\'t touch /tmp/note */\n'
+            '// "/tmp/line"\n'
+            'char quote=\'"\'; int ratio=a /tmp/b;\n')
+        target = self.root / "generated"
+        terminal.prepare(self.source, target)
+        code = (target / "game" / "scores.c").read_text()
+        self.assertIn('"var/games/demo/save/"', code)
+        self.assertIn('"mkdir -p var/games/demo/save"', code)
+        self.assertIn('"/proc/self/var/games/"', code)
+        for kept in ("touch /tmp/note */", '// "/tmp/line"', "a /tmp/b;"):
+            self.assertIn(kept, code)
+        self.assertIn('"var/games/demo/save",', (target / "include" / "fca_folders.h").read_text())
 
     def test_packaging(self):
         output = self.root / "result"

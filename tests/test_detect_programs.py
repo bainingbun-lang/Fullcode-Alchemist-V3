@@ -82,6 +82,9 @@ class QmakeConfinementTests(Project):
             self.write("app.qrc", f"<RCC><qresource><file>{entry}</file></qresource></RCC>")
             with self.assertRaisesRegex(ValueError, "outside the project"):
                 qmake.cmake_lists(self.root, self.root / "App.pro")
+        self.write("app.qrc", '<RCC xmlns="x"><qresource><file>../host.cpp</file></qresource></RCC>')
+        with self.assertRaisesRegex(ValueError, "outside the project"):
+            qmake.cmake_lists(self.root, self.root / "App.pro")
 
     def test_a_dangling_cmake_lists_link_is_not_written_through(self):
         target = self.root.parent / "written"

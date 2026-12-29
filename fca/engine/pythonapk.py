@@ -15,7 +15,7 @@ from fca.engines import find_android_jar, pygame
 
 SHIMS = Path(__file__).resolve().parents[2] / "runtime" / "engines" / "python"
 KINDS = ("pygame", "pyglet", "tkinter")
-_PROVIDED = {"pygame", "tkinter", "turtle", "pyglet", "PIL", "fca_touch"}
+_PROVIDED = {"pygame", "tkinter", "turtle", "pyglet", "PIL", "fca_touch", "tkmacosx"}
 _IMPORT = re.compile(r"^[ \t]*(?:from[ \t]+([A-Za-z_]\w*)[\w.]*[ \t]+import|import[ \t]+([\w. \t,]+))", re.M)
 
 

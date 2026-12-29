@@ -132,7 +132,8 @@ def entry_source(env: tuple[str, ...] = (), function: str = "SDL_main") -> str:
     return source
 
 
-_ENTRY = """#include <stdlib.h>
+_ENTRY = """#include <pwd.h>
+#include <stdlib.h>
 #include <unistd.h>
 __attribute__((weak)) void *_Znwm(size_t size) { void *data = calloc(1, size ? size : 1); if (!data) abort(); return data; }
 __attribute__((weak)) void *_Znam(size_t size) { void *data = calloc(1, size ? size : 1); if (!data) abort(); return data; }
@@ -146,9 +147,35 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
     const char *data = getenv("FCA_DATA");
     if (!data && SDL_AndroidGetInternalStoragePath) data = SDL_AndroidGetInternalStoragePath();
     if (data) { setenv("HOME", data, 1); chdir(data); }
+    struct passwd *account = getpwuid(getuid());
+    const char *user = account && account->pw_name ? account->pw_name : "player";
+    setenv("USER", user, 0);
+    setenv("LOGNAME", user, 0);
     return main(argc, argv);
 }
 """
+
+
+_SLACK = """#include <stddef.h>
+#include <stdint.h>
+static size_t room(size_t size) { return size >= 65536 && size < SIZE_MAX - 4096 ? size + 4096 : size; }
+void *__real_malloc(size_t);
+void *__real_calloc(size_t, size_t);
+void *__real_realloc(void *, size_t);
+void *__real__Znwm(size_t);
+void *__real__Znam(size_t);
+void *__wrap_malloc(size_t size) { return __real_malloc(room(size)); }
+void *__wrap_calloc(size_t count, size_t size)
+{
+    size_t total;
+    if (__builtin_mul_overflow(count, size, &total)) return __real_calloc(count, size);
+    return __real_calloc(1, room(total));
+}
+void *__wrap_realloc(void *data, size_t size) { return __real_realloc(data, room(size)); }
+void *__wrap__Znwm(size_t size) { return __real__Znwm(room(size)); }
+void *__wrap__Znam(size_t size) { return __real__Znam(room(size)); }
+"""
+_SLACK_WRAPS = tuple(f"-Wl,--wrap={name}" for name in ("malloc", "calloc", "realloc", "_Znwm", "_Znam"))
 
 
 # desktop games draw at the size of the window they ask for, which on a phone is a corner of the screen: the
@@ -620,11 +647,12 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 shutil.make_archive(str(assets / "data"), "zip", output / "source/data")
         else:
             objects = []
-            sources = [("fca_entry", entry_source(env, "fca_main")), ("fca_log", _stdio_log_source())]
-            wraps = ()
+            sources = [("fca_entry", entry_source(env, "fca_main")), ("fca_log", _stdio_log_source()),
+                       ("fca_slack", _SLACK)]
+            wraps = _SLACK_WRAPS
             if "SDL2" in sdl.name:
                 sources.append(("fca_screen", _SCREEN))
-                wraps = _SCREEN_WRAPS
+                wraps += _SCREEN_WRAPS
                 if any((folder / "libfcagles.a").is_file() for folder in _search_folders(build, words) + linked_folders(words)):
                     wraps += _GLES_WRAPS
                 elif any(word == "-lGL" or Path(word).name == "libGL.a" for word in words):
@@ -635,7 +663,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                     wraps += ("-Wl,--wrap=glViewport",)
             elif "SDL3" in sdl.name and not sizes_itself(output / "source"):
                 sources.append(("fca_screen", _SCREEN3))
-                wraps = _SCREEN3_WRAPS
+                wraps += _SCREEN3_WRAPS
             if "SDL2" in sdl.name and _uses_ttf(words):
                 sources.append(("fca_font", _FONT))
                 wraps += _FONT_WRAPS
