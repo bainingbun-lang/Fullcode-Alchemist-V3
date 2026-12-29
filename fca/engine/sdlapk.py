@@ -121,6 +121,8 @@ def entry_source(env: tuple[str, ...] = ()) -> str:
 
 _ENTRY = """#include <stdlib.h>
 #include <unistd.h>
+__attribute__((weak)) void *_Znwm(size_t size) { void *data = calloc(1, size ? size : 1); if (!data) abort(); return data; }
+__attribute__((weak)) void *_Znam(size_t size) { void *data = calloc(1, size ? size : 1); if (!data) abort(); return data; }
 int main(int, char **);
 void SDL_SetMainReady(void);
 const char *SDL_AndroidGetInternalStoragePath(void) __attribute__((weak));

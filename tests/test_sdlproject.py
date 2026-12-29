@@ -70,3 +70,6 @@ class SdlProjectTest(unittest.TestCase):
     def test_font_table(self):
         source = self.write("font.c", "static unsigned char SDLTest_FontData[] = {\n /* 0x41 */ 0x18, 0x24,\n};\n")
         self.assertIn("{0x18,0x24}", desktopgl.font_table(source))
+
+    def test_new_returns_zeroed_memory_unless_the_project_replaces_it(self):
+        self.assertIn("__attribute__((weak)) void *_Znwm(size_t size) { void *data = calloc", sdlapk.entry_source())
