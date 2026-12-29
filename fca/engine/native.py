@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fca.engine import ndk, qt, qtapk, recipes, sdlapk
+from fca.engine import desktopgl, ndk, qt, qtapk, recipes, sdlapk
 from fca.engine.abi import ARM64
 from fca.engine.toolchain import parse_diagnostics, parse_link
 
@@ -333,6 +333,27 @@ def ndk_sysroot() -> Path:
 
 
 _USES_SDL2 = re.compile(r"(?i)find_package\s*\(\s*SDL2\b")
+_GLUT = re.compile(r"\bfind_package\s*\(\s*GLUT\b[^)]*\bREQUIRED\b", re.I)
+
+
+def _links(scripts: str, library: str) -> bool:
+    return bool(re.search(r'\btarget_link_libraries\s*\([^)]*?[\s"](?:-l)?' + library + r'(?=[\s")])', scripts, re.I))
+
+
+def prepare_graphics(configuration: Configuration) -> None:
+    scripts = "\n".join(re.sub(r"#[^\n]*", "", path.read_text(errors="replace"))
+                        for path in configuration.source.rglob("CMakeLists.txt") if not path.is_symlink())
+    sdl = _USES_SDL2.search(scripts)
+    if sdl:
+        configuration.app_flags = "-DSDL_MAIN_HANDLED"
+    if _GLUT.search(scripts) or _links(scripts, r"(?:(?:free)?glut(?:::glut)?|\$\{GLUT_LIBRAR(?:Y|IES)\})"):
+        deps = [recipes.build(name, configuration.sysroot, Configuration) for name in ("sdl2", "opengl", "glu")]
+        prefix = desktopgl.build_glut(configuration.sysroot, configuration.build.parent / "glut", *deps)
+        configuration.prefixes.extend([prefix, *deps])
+        configuration.applied.extend(["built-from-source:sdl2", "built-from-source:opengl",
+                                      "built-from-source:glu", "glut-sdl2"])
+    elif sdl and _links(scripts, r"(?:OpenGL::)?GL"):
+        configuration.applied.append(configuration.from_source("opengl"))
 
 
 def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: tuple[str, ...] = (), jobs: int = 2,
@@ -353,9 +374,7 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
     else:
         configuration = Configuration(source, output / "build", sysroot, defines)
         configuration.follow_unfound = True
-        if any(_USES_SDL2.search(path.read_text(errors="replace")) for path in source.rglob("CMakeLists.txt")):
-            # SDL2 renames main() on Android, which an executable cannot be linked without
-            configuration.app_flags = "-DSDL_MAIN_HANDLED"
+        prepare_graphics(configuration)
         configured = configuration.run()
         if configured and configuration.app_flags and sdlapk.android_library(output / "build"):
             configuration.app_flags = ""  # a project that knows Android wants SDL to rename it

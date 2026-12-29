@@ -46,3 +46,18 @@ def redirect(library: Path, names: tuple[str, ...]) -> None:
         code[code.index(old, start - 1) + 1] = ord("t")
     library.write_bytes(code)
     subprocess.run(["patchelf", "--add-needed", "libctxhook.so", str(library)], check=True)
+
+
+def build_glut(sysroot: Path, prefix: Path, sdl: Path, gl: Path, glu: Path) -> Path:
+    source = HERE / "sdl"
+    libraries = prefix / "lib"
+    libraries.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(source / "GL", prefix / "include/GL", dirs_exist_ok=True)
+    obj = prefix / "glut.o"
+    subprocess.run(["clang", "--target=aarch64-linux-android28", f"--sysroot={sysroot}", "-O2", "-fPIC",
+                    f"-I{prefix}/include", f"-I{sdl}/include/SDL2", f"-I{gl}/include", f"-I{glu}/include",
+                    "-c", str(source / "glut.c"), "-o", str(obj)], check=True)
+    subprocess.run(["llvm-ar", "rcs", str(libraries / "libfcaglut.a"), str(obj)], check=True)
+    for name in ("glut", "freeglut"):
+        (libraries / f"lib{name}.a").write_text("INPUT(-lfcaglut -lGLU -lGL -lSDL2 -ldl -llog -lm -lz)\n")
+    return prefix

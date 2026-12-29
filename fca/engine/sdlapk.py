@@ -217,6 +217,11 @@ def link_command(build: Path, library: str = "libSDL") -> list[str]:
     found = {}
     for line in commands:
         words = shlex.split(line.removeprefix(": && ").split(" && ")[0])
+        if library == "libSDL" and "-pie" in words and any(
+                word in ("-lglut", "-lfreeglut") or Path(word).name in ("libglut.a", "libfreeglut.a")
+                for word in words):
+            if any((folder / "libfcaglut.a").is_file() for folder in _search_folders(build, words)):
+                words.extend(["-lSDL2", "-lGL"])
         uses = library in line or library == "libSDL" and any(re.fullmatch(r"-lSDL[23]", word) for word in words)
         if " -pie " in line and uses and "-o" in words:
             name = words[words.index("-o") + 1]
