@@ -54,6 +54,21 @@ class NativeTest(unittest.TestCase):
         native.compile_all(build, 1)
         self.assertEqual((build / "out").read_text(), "done\n")
 
+    @unittest.skipUnless(shutil.which("cmake") and shutil.which("ninja"), "needs cmake and ninja")
+    def test_failed_style_check_of_the_project_does_not_stop_the_build(self):
+        source = self.root / "out/source"
+        source.mkdir(parents=True)
+        (source / "check_style.sh").write_text("exit 1\n")
+        (source / "CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\nproject(t NONE)\n"
+            "add_custom_command(OUTPUT check.stamp COMMAND bash ${CMAKE_SOURCE_DIR}/check_style.sh"
+            " COMMAND ${CMAKE_COMMAND} -E touch check.stamp)\n"
+            "add_custom_target(check ALL DEPENDS ${CMAKE_BINARY_DIR}/check.stamp)\n")
+        build = self.root / "out/build"
+        subprocess.run(["cmake", "-S", str(source), "-B", str(build), "-G", "Ninja"], check=True, capture_output=True)
+        native.compile_all(build, 1)
+        self.assertTrue((build / "check.stamp").exists())
+
     def test_sdl_executable_is_relinked_as_the_library_the_activity_loads(self):
         line = ": && clang++ -fPIE -pie -Xlinker --dependency-file=x/link.d a.o -o game /p/libSDL3.so && :\n"
         tests = line.replace("-o game", "-o game_test")

@@ -59,7 +59,7 @@ RECIPES = {
     # the decoder only: programs that play videos need nothing else
     "theora": _github("xiph/theora", "v1.2.0", needs=("ogg",), commands=(
         "for f in apiwrapper bitpack decapiwrapper decinfo decode dequant fragment huffdec idct info internal quant state;"
-        ' do {cc} -O3 -fPIC -Iinclude -Ilib -I"{prefix}/../../ogg-v1.3.6/prefix/include" -c lib/$f.c -o $f.o || exit 1; done',
+        ' do {cc} -O3 -fPIC -Iinclude -Ilib -I../../ogg-v1.3.6/prefix/include -c lib/$f.c -o $f.o || exit 1; done',
         'mkdir -p "{prefix}/lib" "{prefix}/include/theora" && llvm-ar rcs "{prefix}/lib/libtheoradec.a" *.o'
         ' && cp "{prefix}/lib/libtheoradec.a" "{prefix}/lib/libtheora.a" && cp "{prefix}/lib/libtheoradec.a" "{prefix}/lib/libtheoraenc.a"'
         ' && cp include/theora/*.h "{prefix}/include/theora/"')),
