@@ -120,4 +120,4 @@ TXRXrdLDYvpTRQZyuGKjppzEj57ZTJnZW3
 
 ### Public GitHub projects
 
-Run `fca apk https://github.com/OWNER/REPOSITORY` from a directory where FCA can create `fca-out`. Use `--output DIR` to choose a different destination. The default download is a ZIP snapshot of HEAD. Use `--revision` with a full 40-character commit SHA for reproducibility. Review the source before adding `--trust`, which allows project build scripts to run. ZIP snapshots do not include Git history or pinned submodule revisions.
+Run `fca apk https://github.com/OWNER/REPOSITORY` from a directory where FCA can create `fca-out`. Use `--output DIR` to choose a different destination. If the repository has several programs, use `--subdir path/to/program` to select one before detection. This also works for local sources. The path must stay within the source directory and cannot follow symbolic links. The default download is a ZIP snapshot of HEAD. Use `--revision` with a full 40-character commit SHA for reproducibility. Review the source before adding `--trust`, which allows project build scripts to run. ZIP snapshots do not include Git history or pinned submodule revisions.

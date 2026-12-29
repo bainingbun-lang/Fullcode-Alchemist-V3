@@ -26,6 +26,7 @@ _SURVEY = (r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6|GLUT|glfw3)\b|"
 def add_apk(commands) -> None:
     make = commands.add_parser("apk", help="detect the kind of project and build its Android APK")
     make.add_argument("source", help="local directory or public HTTPS GitHub repository URL")
+    make.add_argument("--subdir", type=Path, help="project directory relative to the source root")
     make.add_argument("--revision", help="full GitHub commit SHA instead of HEAD")
     make.add_argument("--output", type=Path, help="directory outside the source; new for C/C++ ports")
     make.add_argument("--trust", action="store_true", help="run the project's build scripts")
@@ -206,6 +207,20 @@ def github_source(url: str, revision: str | None, directory: Path) -> Path:
     return root.rename(checkout / repo)
 
 
+def project_subdir(source: Path, subdir: Path) -> Path:
+    if subdir.is_absolute() or ".." in subdir.parts:
+        raise ValueError("--subdir must be a relative directory inside the source")
+    root = source.resolve()
+    folder = root
+    for part in subdir.parts:
+        folder /= part
+        if folder.is_symlink():
+            raise ValueError("--subdir cannot follow symbolic links")
+    if not folder.is_dir() or not folder.resolve().is_relative_to(root):
+        raise ValueError(f"invalid --subdir: {subdir}")
+    return folder
+
+
 def run_apk(args) -> int:
     with tempfile.TemporaryDirectory(prefix="fca-apk-") as temp:
         if "://" in str(args.source):
@@ -214,6 +229,8 @@ def run_apk(args) -> int:
             raise ValueError("--revision requires a GitHub URL")
         else:
             source = Path(args.source)
+        if args.subdir is not None:
+            source = project_subdir(source, args.subdir)
         print(make_apk(source, args.output or Path("fca-out"), trust=args.trust, online=args.online, jobs=args.jobs,
                    engine_version=args.engine_version, defines=args.define, touch=args.touch,
                    env=args.env, marker=args.import_data,
