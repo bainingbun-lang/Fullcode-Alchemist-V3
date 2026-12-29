@@ -328,12 +328,11 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
             if arguments:
                 values = ", ".join(json.dumps(value) for value in arguments)
                 overrides += f"\n    @Override protected String[] getArguments() {{ return new String[] {{{values}}}; }}\n"
+            pad_line = ("        if (mSurface != null) addContentView(new FcaTouchPad(this, mSurface),\n"
+                        "                new android.view.ViewGroup.LayoutParams(-1, -1));\n") if touch else ""
+            overrides += ("\n    @Override protected void onCreate(android.os.Bundle state) {\n"
+                          "        super.onCreate(state);\n" + sdlapk._IMMERSIVE + pad_line + "    }\n")
             if touch:
-                overrides += (
-                    "\n    @Override protected void onCreate(android.os.Bundle state) {\n"
-                    "        super.onCreate(state);\n"
-                    "        if (mSurface != null) addContentView(new FcaTouchPad(this, mSurface),\n"
-                    "                new android.view.ViewGroup.LayoutParams(-1, -1));\n    }\n")
                 pad = (Path(__file__).parent / "jmert/org/fca/jme/FcaTouchPad.java").read_text()
                 pad = pad.replace("key = code == KeyEvent.KEYCODE_ESCAPE ? KeyEvent.KEYCODE_BACK : code;",
                                   "key = code;")
@@ -344,7 +343,8 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
             (java / "FcaLauncherActivity.java").write_text(sdlapk.launcher_source(identifier, marker))
             sources = [*sorted((sdl.parent / "src/android-project/app/src/main/java").rglob("*.java")),
                        *sorted(java.glob("*.java"))]
-            manifest_text = _manifest_xml(identifier, program, permissions, "sensorLandscape", True)
+            manifest_text = (_manifest_xml(identifier, program, permissions, "sensorLandscape", True)
+                             .replace("Theme.Material.NoActionBar", "Theme.Material.NoActionBar.Fullscreen"))
 
         for shared in native_dir.glob("*.so"):
             run("llvm-strip", "--strip-unneeded", shared)

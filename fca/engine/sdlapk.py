@@ -83,6 +83,10 @@ _IMPORT = """
 """
 
 
+_IMMERSIVE = ("        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);\n"
+              "        new android.os.Handler().post(() -> getWindow().getDecorView().setSystemUiVisibility(5894));\n")
+
+
 def launcher_source(package: str, marker: str | None = None, sdl: str = "SDL2") -> str:
     text = _LAUNCHER_TEMPLATE.replace("@PACKAGE@", package).replace("@ENV@", "FCA_DATA")
     text = text.replace('System.loadLibrary("SDL2")', f'System.loadLibrary("{sdl}")')
@@ -156,6 +160,7 @@ SDL_Renderer *__real_SDL_CreateRenderer(SDL_Window *, int, unsigned);
 void __real_SDL_SetWindowSize(SDL_Window *, int, int);
 SDL_Renderer *SDL_GetRenderer(SDL_Window *);
 int SDL_RenderSetLogicalSize(SDL_Renderer *, int, int);
+int SDL_SetHintWithPriority(const char *, const char *, int);
 void SDL_RenderWindowToLogical(SDL_Renderer *, int, int, float *, float *);
 unsigned __real_SDL_GetMouseState(int *, int *);
 static int width, height;
@@ -181,6 +186,9 @@ SDL_Window *__wrap_SDL_CreateWindow(const char *title, int x, int y, int w, int 
 {
     width = w;
     height = h;
+    if (w != h)
+        SDL_SetHintWithPriority("SDL_IOS_ORIENTATIONS",
+                                w > h ? "LandscapeLeft LandscapeRight" : "Portrait PortraitUpsideDown", 0);
     shown = __real_SDL_CreateWindow(title, x, y, w, h, flags | 0x1001u);  /* SDL_WINDOW_FULLSCREEN_DESKTOP */
     return shown;
 }
@@ -550,9 +558,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     pad_line = ("        if (mSurface != null) addContentView(new FcaTouchPad(this, mSurface),\n"
                 "                new android.view.ViewGroup.LayoutParams(-1, -1));\n") if touch else ""
     if touch or not library:
-        immersive = "" if library else (
-            "        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);\n"
-            "        new android.os.Handler().post(() -> getWindow().getDecorView().setSystemUiVisibility(5894));\n")
+        immersive = "" if library else _IMMERSIVE
         overrides += ("\n    @Override protected void onCreate(android.os.Bundle state) {\n"
                       "        super.onCreate(state);\n" + immersive + pad_line + "    }\n")
     if touch:
