@@ -5,6 +5,7 @@ from pathlib import Path
 from fca.analysis.detect import analyze_project
 from fca.analysis.programs import choose_programs
 from fca.engine import sdlproject, terminal
+from fca.engine.pythonapk import module_entry
 
 
 def write(root: Path, files: dict) -> Path:
@@ -97,6 +98,16 @@ class ChoiceTests(unittest.TestCase):
         (self.root / "outside.cpp").write_text("int x;\n")
         found = analyze_project(root, port=True)["targets"]
         self.assertEqual([t["sources"] for t in found], [["src/main.cpp"]])
+
+
+class PackageEntryTests(unittest.TestCase):
+    def test_package_init_with_relative_imports_runs_as_a_module(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = write(Path(temporary), {"a/game/__init__.py": "from .board import Board\n",
+                                           "a/plain/__init__.py": "import board\n"})
+            self.assertEqual(module_entry(root, "a/game/__init__.py"), "-m a.game.__init__")
+            self.assertEqual(module_entry(root, "a/plain/__init__.py"), "a/plain/__init__.py")
+            self.assertEqual(module_entry(root, "main.py"), "main.py")
 
 
 if __name__ == "__main__":

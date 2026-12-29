@@ -114,6 +114,15 @@ def choose_entry(source: Path, route: str) -> str:
     raise ValueError("no runnable script found: name it with --entry")
 
 
+def module_entry(source: Path, entry: str) -> str:
+    """A package's __init__.py with relative imports only runs as a module, not as a loose script."""
+    path = Path(entry)
+    if (path.name != "__init__.py" or len(path.parts) < 2 or not all(part.isidentifier() for part in path.parts[:-1])
+            or not re.search(r"^[ \t]*from[ \t]+\.", (source / path).read_text(errors="ignore"), re.M)):
+        return entry
+    return "-m " + ".".join(path.with_suffix("").parts)
+
+
 def unpack_data(game: Path) -> None:
     """Folders a program reads but the repository only ships zipped, as folder.zip."""
     code = "\n".join(path.read_text(errors="ignore") for path in game.rglob("*.py"))
@@ -148,6 +157,8 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
         shutil.copytree(source, game, ignore=pygame.excluded_game_files)
         if not (game / script.relative_to(source)).exists():
             raise ValueError(f"--entry is excluded from the APK: {entry}")
+        if not entry.startswith("-m "):
+            entry = module_entry(game, entry)
         for library in desktop_libraries(game):
             print(f"warning: ctypes references {library}. If used on Android, it needs a compatible Android library.")
         runtime = pyrt.build(Path(ndk).resolve(), jobs)
