@@ -343,6 +343,16 @@ void *__wrap_SDL_GL_GetProcAddress(const char *name)
     return gl4es_GetProcAddress(name);
 }
 
+int __real_SDL_GL_SetAttribute(int, int);
+
+int __wrap_SDL_GL_SetAttribute(int attribute, int value)
+{
+    if (attribute == 17) value = 2;
+    if (attribute == 18) value = 0;
+    if (attribute == 21) value = 4;
+    return __real_SDL_GL_SetAttribute(attribute, value);
+}
+
 void gl4es_pre_swap(void);
 void gl4es_post_swap(void);
 void __real_SDL_GL_SwapWindow(void *);
@@ -355,7 +365,7 @@ void __wrap_SDL_GL_SwapWindow(void *window)
 }
 """
 _GL_WRAPS = ("-Wl,--wrap=SDL_GL_CreateContext", "-Wl,--wrap=SDL_GL_GetProcAddress",
-             "-Wl,--wrap=SDL_GL_SwapWindow")
+             "-Wl,--wrap=SDL_GL_SwapWindow", "-Wl,--wrap=SDL_GL_SetAttribute")
 
 
 def link_command(build: Path, library: str = "libSDL") -> list[str]:

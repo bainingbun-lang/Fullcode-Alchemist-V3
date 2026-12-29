@@ -92,7 +92,11 @@ def glew(prefix, compiler):
     (prefix / "include/GL").mkdir(parents=True, exist_ok=True)
     (prefix / "include/GL/glew.h").write_text(
         "#pragma once\n#ifndef GL_GLEXT_PROTOTYPES\n#define GL_GLEXT_PROTOTYPES\n#endif\n#include <GL/gl.h>\n"
-        "#include <GL/glext.h>\n#define GLEW_OK 0\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
+        "#include <GL/glext.h>\n#define GLEW_OK 0\n"
+        + "#define GLEW_VERSION 1\n"
+        + "".join(f"#define GLEW_VERSION_{name} {int(name <= '2_1')}\n"
+                  for name in ("1_1", "1_2", "1_3", "1_4", "1_5", "2_0", "2_1", "3_0", "3_1", "3_2", "3_3"))
+        + "#ifdef __cplusplus\nextern \"C\" {\n#endif\n"
         "extern unsigned char glewExperimental;\nunsigned int glewInit(void);\n"
         "const unsigned char *glewGetErrorString(unsigned int);\nconst unsigned char *glewGetString(unsigned int);\n"
         "#ifdef __cplusplus\n}\n#endif\n")

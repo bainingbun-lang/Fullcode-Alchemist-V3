@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from fca.analysis.detect import analyze_project
-from fca.engine import qmake
+from fca.engine import qmake, sdlapk
 from fca.engine.native import needs_immediate_gl
 
 
@@ -68,6 +68,10 @@ class ImmediateGlTests(unittest.TestCase):
         self.assertTrue(needs_immediate_gl({"applied": ["built-from-source:fca-gles"], "gaps": gaps}))
         self.assertFalse(needs_immediate_gl({"applied": ["built-from-source:opengl"], "gaps": gaps}))
         self.assertFalse(needs_immediate_gl({"applied": ["built-from-source:fca-gles"], "gaps": []}))
+
+    def test_window_attributes_stay_on_gles(self):
+        self.assertIn("-Wl,--wrap=SDL_GL_SetAttribute", sdlapk._GL_WRAPS)
+        self.assertIn("__wrap_SDL_GL_SetAttribute", sdlapk._GL)
 
 
 if __name__ == "__main__":
