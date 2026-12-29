@@ -156,6 +156,9 @@ def missing(output: str) -> list[str]:
 def unfound(cache: str) -> list[str]:
     """Recipes for the libraries a successful configuration looked for without requiring, and did not find."""
     found = re.findall(r"^(\w+?)_(?:LIB|LIBRARY)(?:_RELEASE|_DEBUG)?:\w+=\S*-NOTFOUND$", cache, re.M)
+    # SDL is asked for as a package: only one that found neither version is left without
+    if not re.search(r"^SDL[23]_DIR:PATH=(?!SDL)", cache, re.M):
+        found += re.findall(r"^(SDL[23])_DIR:PATH=SDL[23]_DIR-NOTFOUND$", cache, re.M)
     names = (name.lower() for name in found)
     return list(dict.fromkeys(name for name in (_ALIASES.get(name, name) for name in names) if name in RECIPES))
 

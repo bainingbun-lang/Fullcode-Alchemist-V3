@@ -60,6 +60,11 @@ class RecipeTests(unittest.TestCase):
         cache = "UUID_LIB:FILEPATH=UUID_LIB-NOTFOUND\nLIBMAD_LIB_DEBUG:FILEPATH=x-NOTFOUND\nZZZ_LIBRARY:FILEPATH=z-NOTFOUND\n"
         self.assertEqual(recipes.unfound(cache + "PNG_LIBRARY:FILEPATH=/usr/lib/libpng.a\n"), ["uuid", "mad"])
 
+    def test_sdl_left_unfound_counts_only_without_another_sdl(self):
+        lost = "SDL3_DIR:PATH=SDL3_DIR-NOTFOUND\n"
+        self.assertEqual(recipes.unfound(lost), ["sdl3"])
+        self.assertEqual(recipes.unfound(lost + "SDL2_DIR:PATH=/p/lib/cmake/SDL2\n"), [])
+
     def test_every_needed_recipe_exists(self):
         for name, recipe in recipes.RECIPES.items():
             self.assertLessEqual(set(recipe["needs"]), set(recipes.RECIPES), name)

@@ -265,6 +265,20 @@ def project_activity(source: Path) -> tuple[str, Path] | None:
     return None
 
 
+# what a Gradle build would download and FCA's javac does not have
+_ABSENT_JAVA = re.compile(r"^import\s+(?:static\s+)?(?:androidx|android\.support|com\.google|org\.jetbrains|kotlin)\.", re.M)
+
+
+def buildable_java(folder: Path) -> list[Path]:
+    """The project's Java files, without those that need a downloaded library or a class left out for that."""
+    texts = {path: path.read_text(errors="replace") for path in sorted(folder.glob("*.java"))}
+    out = {path for path, text in texts.items() if _ABSENT_JAVA.search(text)}
+    while more := {path for path, text in texts.items() if path not in out
+                   and any(re.search(rf"\b{gone.stem}\b", text) for gone in out)}:
+        out |= more
+    return [path for path in texts if path not in out]
+
+
 def android_library(build: Path) -> Path | None:
     """The library of a project that already builds itself as one when it sees Android."""
     commands = subprocess.run(["ninja", "-C", str(build), "-t", "commands"], check=True, text=True,
@@ -346,7 +360,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     package_dir.mkdir(parents=True)
     base, overrides, own = "org.libsdl.app.SDLActivity", "", []
     if library and (activity := project_activity(output / "source")):
-        base, own = activity[0], sorted(activity[1].glob("*.java"))
+        base, own = activity[0], buildable_java(activity[1])
+        if base.rpartition(".")[2] not in {path.stem for path in own}:
+            raise ValueError(f"the activity {base} needs Java libraries FCA does not download")
         stem = library.stem.removeprefix("lib")
         overrides = (f'\n    @Override protected String[] getLibraries() {{ return new String[] {{"{sdl.stem.removeprefix('lib').split('-')[0]}", "{stem}"}}; }}'
                      f'\n    @Override protected String getMainSharedObject() {{ return "{library.name}"; }}\n')

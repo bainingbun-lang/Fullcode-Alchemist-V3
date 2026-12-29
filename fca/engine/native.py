@@ -79,6 +79,12 @@ def prepare_source(source: Path, output: Path) -> tuple[Path, list[str]]:
         shutil.rmtree(partial, ignore_errors=True)
         shutil.copytree(source, partial, symlinks=True, ignore=shutil.ignore_patterns(".git"))
         partial.rename(target)
+    # a project kept in a subfolder of its repository reaches its neighbours as ../name
+    recipe = source / "CMakeLists.txt"
+    for name in set(re.findall(r"\.\./([\w-][\w.-]*)", recipe.read_text(errors="replace") if recipe.is_file() else "")):
+        neighbour, copy = source.parent / name, output / name
+        if neighbour.is_dir() and not copy.exists() and not output.resolve().is_relative_to(neighbour.resolve()):
+            shutil.copytree(neighbour, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     changed = []
     for path in sorted(target.rglob("*")):
         if path.suffix.lower() in _C_FAMILY and path.is_file() and not path.is_symlink():
@@ -252,7 +258,8 @@ def compile_units(build: Path, source: Path) -> list[tuple[str, bool]]:
     units = []
     for entry in json.loads((build / "compile_commands.json").read_text()):
         path = Path(entry["file"])
-        name = path.relative_to(source if source in path.parents else build).as_posix()
+        root = next((root for root in (source, build) if root in path.parents), source.parent)
+        name = path.relative_to(root).as_posix()
         units.append((name, (Path(entry["directory"]) / entry["output"]).is_file()))
     return units
 

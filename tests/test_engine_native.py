@@ -69,6 +69,21 @@ class NativeTest(unittest.TestCase):
         native.compile_all(build, 1)
         self.assertTrue((build / "check.stamp").exists())
 
+    def test_neighbour_folder_the_project_points_at_is_copied_along(self):
+        (self.root / "repo/game").mkdir(parents=True)
+        (self.root / "repo/libs").mkdir()
+        (self.root / "repo/libs/a.c").write_text("")
+        (self.root / "repo/game/CMakeLists.txt").write_text("add_library(a ../libs/a.c)\n")
+        native.prepare_source(self.root / "repo/game", self.root / "out")
+        self.assertTrue((self.root / "out/libs/a.c").is_file())
+
+    def test_java_that_needs_a_downloaded_library_is_left_out_with_its_users(self):
+        for name, text in (("Game", "class Game extends SDLActivity {}"),
+                           ("Files", "import androidx.core.content.X;\nclass Files {}"),
+                           ("Base", "class Base extends Files {}")):
+            (self.root / f"{name}.java").write_text(text)
+        self.assertEqual([path.stem for path in sdlapk.buildable_java(self.root)], ["Game"])
+
     def test_sdl_executable_is_relinked_as_the_library_the_activity_loads(self):
         line = ": && clang++ -fPIE -pie -Xlinker --dependency-file=x/link.d a.o -o game /p/libSDL3.so && :\n"
         tests = line.replace("-o game", "-o game_test")
