@@ -1,0 +1,86 @@
+import hashlib
+import json
+import re
+import shutil
+from pathlib import Path
+
+from fca.analysis.detect import _code_only, _MAIN_DEFINITION
+from fca.engine import native, sdlapk
+
+_RUNTIME = Path(__file__).parent / "ports/terminal"
+_CURSES = re.compile(r'^\s*#\s*include\s*[<"](?:ncursesw?/)?n?curses\.h[>"]', re.M)
+_GRAPHICS = re.compile(r'^\s*#\s*include\s*[<"](?:SDL|GL/|GLFW/|raylib\.h)', re.M)
+
+
+def _files(source):
+    for path in sorted(source.rglob("*")):
+        relative = path.relative_to(source)
+        if any(part.startswith(".") or part.lower() in {"test", "tests", "examples", "build"} for part in relative.parts):
+            continue
+        if path.suffix in {".c", ".h", ".inc"} and not path.is_symlink() and path.is_file():
+            yield relative
+
+
+def matches(source: Path) -> bool:
+    curses = init = False
+    entries = 0
+    for relative in _files(source):
+        code = (source / relative).read_text(errors="replace")
+        if not any(token in code for token in ("curses", "initscr", "main", "SDL", "GL", "raylib")):
+            continue
+        if _GRAPHICS.search(code):
+            return False
+        curses |= bool(_CURSES.search(code))
+        if "main" not in code and "initscr" not in code:
+            continue
+        code = _code_only(code)
+        if relative.suffix == ".c":
+            entries += len(_MAIN_DEFINITION.findall(code))
+        init |= bool(re.search(r'\binitscr\s*\(', code))
+    return curses and init and entries == 1
+
+
+def prepare(source: Path, target: Path):
+    shutil.copytree(_RUNTIME, target)
+    units = []
+    includes = {"game"}
+    for relative in _files(source):
+        if not re.fullmatch(r"[\w ./+()-]+", relative.as_posix()):
+            raise ValueError(f"unsupported terminal source path: {relative}")
+        dest = target / "game" / relative
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source / relative, dest)
+        if relative.suffix == ".c":
+            units.append(f'"game/{relative}"')
+        else:
+            includes.add((Path("game") / relative.parent).as_posix())
+    if not units:
+        raise ValueError("terminal requires C sources")
+    for folder in ("", "ncurses", "ncursesw"):
+        for header in ("curses.h", "ncurses.h"):
+            path = target / "include" / folder / header
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("#include <fca_terminal.h>\n")
+    dirs = " ".join(f'"{path}"' for path in sorted(includes))
+    name = "terminal" + hashlib.sha256(source.name.encode()).hexdigest()[:10]
+    (target / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 3.16)
+project({name} C)
+find_package(SDL2 REQUIRED CONFIG)
+add_executable({name} terminal.c {' '.join(units)})
+target_include_directories({name} PRIVATE include {dirs})
+target_link_libraries({name} PRIVATE SDL2::SDL2 m)
+""")
+
+
+def build(source: Path, output: Path, jobs: int, data=(), env=(), touch=None, marker=None):
+    output.mkdir(parents=True, exist_ok=False)
+    prepare(source, output / "terminal")
+    sysroot = native.ndk_sysroot()
+    report = native.survey(output / "terminal", output, jobs=jobs, sysroot=sysroot)
+    if not report["configured"]:
+        raise ValueError(f"terminal configuration failed: see {output / 'survey.json'}")
+    apk = sdlapk.package(output / "build", output, sysroot, tuple(Path(p).resolve() for p in data),
+                         touch, tuple(env), marker, internet=False)
+    report["apk"] = str(apk)
+    (output / "survey.json").write_text(json.dumps(report, indent=2) + "\n")
+    return apk

@@ -350,7 +350,7 @@ def install_data(build: Path, stage: Path, log) -> None:
 
 
 def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (), touch: Path | None = None,
-            env: tuple[str, ...] = (), marker: str | None = None) -> Path:
+            env: tuple[str, ...] = (), marker: str | None = None, *, internet: bool = True) -> Path:
     library = android_library(build)
     if library and (env or marker):
         raise ValueError("--env and --import-data only apply to projects FCA links itself")
@@ -447,7 +447,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
             run("llvm-strip", "--strip-unneeded", shared)
         manifest = project / "AndroidManifest.xml"
         manifest.write_text(_manifest_xml(
-            identifier, name, '  <uses-permission android:name="android.permission.INTERNET" />\n',
+            identifier, name, '  <uses-permission android:name="android.permission.INTERNET" />\n' if internet else "",
             "sensorLandscape", not library).replace('minSdkVersion="24"', 'minSdkVersion="28"')
             .replace("<application ", '<application android:extractNativeLibs="true" '))
         run("javac", "--release", "11", "-classpath", platform_jar, "-d", project / "classes",

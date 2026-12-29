@@ -1,0 +1,351 @@
+#include <SDL.h>
+#include <stdarg.h>
+#include <fca_terminal.h>
+#include "font.h"
+
+enum { CW=12, CH=16, WIDTH=COLS*CW, GRID=LINES*CH, KW=WIDTH/12, KH=48, HEIGHT=GRID+4*KH };
+static SDL_Window *window;
+static SDL_Renderer *renderer;
+static SDL_Texture *texture;
+static Uint32 pixels[HEIGHT][WIDTH], palette[COLORS];
+static struct { int fg, bg; } pairs[COLOR_PAIRS];
+static chtype cells[LINES][COLS];
+static WINDOW screen;
+WINDOW *stdscr = &screen;
+static bool dirty, shift;
+static int cursor;
+static const char *keys[] = {
+    "1","2","3","4","5","6","7","8","9","0","Esc","Del",
+    "q","w","e","r","t","y","u","i","o","p","Up","Tab",
+    "a","s","d","f","g","h","j","k","l","Left","Down","Right",
+    "z","x","c","v","b","n","m",".",",","Caps","Space","Enter"
+};
+
+static void fill(int x, int y, int w, int h, Uint32 color)
+{
+    for (int j=y; j<y+h; ++j)
+        for (int i=x; i<x+w; ++i) pixels[j][i]=color;
+}
+
+static void glyph(int x, int y, unsigned ch, Uint32 color, bool bold)
+{
+    if (ch == ACS_BLOCK) {
+        fill(x,y,CW,CH,color);
+        return;
+    }
+    if (ch >= 128) ch='?';
+    for (int i=0; i<5; ++i)
+        for (int j=0; j<7; ++j)
+            if (glyphs[ch][i] & (1<<j)) fill(x+2*i,y+2*j,2+bold,2,color);
+}
+
+static int letter(int c)
+{
+    return shift && c >= 'a' && c <= 'z' ? c-'a'+'A' : c;
+}
+
+static void keyboard(void)
+{
+    for (int k=0; k<48; ++k) {
+        int x=k%12*KW, y=GRID+k/12*KH;
+        const char *s=keys[k];
+        int len=SDL_strlen(s);
+        fill(x+1,y+1,KW-2,KH-2,k==45 && shift ? 0x167853 : len>1 ? 0x245073 : 0x243042);
+        for (int i=0; i<len; ++i)
+            glyph(x+(KW-len*CW)/2+i*CW,y+(KH-CH)/2,len==1 ? letter(*s) : s[i],0xffffff,false);
+    }
+}
+
+int refresh(void)
+{
+    if (!renderer || !texture) return ERR;
+    if (!dirty) return OK;
+    for (int row=0; row<LINES; ++row) {
+        for (int col=0; col<COLS; ++col) {
+            chtype a=cells[row][col];
+            int p=PAIR_NUMBER(a), x=col*CW, y=row*CH;
+            bool reverse=(a&A_REVERSE)!=0;
+            Uint32 fg=palette[reverse ? pairs[p].bg : pairs[p].fg];
+            Uint32 bg=palette[reverse ? pairs[p].fg : pairs[p].bg];
+            fill(x,y,CW,CH,bg);
+            glyph(x,y,a&A_CHARTEXT,fg,a&A_BOLD);
+            if ((a&A_UNDERLINE) || (cursor && screen.x==col && screen.y==row))
+                fill(x,y+CH-2,CW,2,fg);
+        }
+    }
+    keyboard();
+    if (SDL_UpdateTexture(texture,NULL,pixels,WIDTH*sizeof(Uint32)) < 0) return ERR;
+    SDL_RenderClear(renderer);
+    SDL_RenderCopy(renderer,texture,NULL,NULL);
+    SDL_RenderPresent(renderer);
+    dirty=false;
+    return OK;
+}
+
+int endwin(void)
+{
+    if (texture) SDL_DestroyTexture(texture);
+    if (renderer) SDL_DestroyRenderer(renderer);
+    if (window) SDL_DestroyWindow(window);
+    texture=NULL;
+    renderer=NULL;
+    window=NULL;
+    SDL_Quit();
+    return OK;
+}
+
+WINDOW *initscr(void)
+{
+    if (window) return stdscr;
+    SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS,"0");
+    if (SDL_Init(SDL_INIT_VIDEO) < 0) return NULL;
+    window=SDL_CreateWindow("Terminal",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,WIDTH,HEIGHT,0);
+    if (window) renderer=SDL_CreateRenderer(window,-1,0);
+    if (renderer && SDL_RenderSetLogicalSize(renderer,WIDTH,HEIGHT)==0)
+        texture=SDL_CreateTexture(renderer,SDL_PIXELFORMAT_RGB888,SDL_TEXTUREACCESS_STREAMING,WIDTH,HEIGHT);
+    if (!texture) {
+        endwin();
+        return NULL;
+    }
+    screen=(WINDOW){.delay=-1,.bg=' '};
+    shift=false;
+    cursor=1;
+    for (int i=0; i<8; ++i)
+        palette[i]=(i&1 ? 0xff0000 : 0) | (i&2 ? 0xff00 : 0) | (i&4 ? 0xff : 0);
+    init_pair(0,7,0);
+    erase();
+    refresh();
+    return stdscr;
+}
+
+int init_color(int n, int r, int g, int b)
+{
+    if ((unsigned)n>=COLORS || (unsigned)r>1000 || (unsigned)g>1000 || (unsigned)b>1000) return ERR;
+    palette[n]=((r*255/1000)<<16) | ((g*255/1000)<<8) | (b*255/1000);
+    dirty=true;
+    return OK;
+}
+
+int init_pair(int n, int fg, int bg)
+{
+    if ((unsigned)n>=COLOR_PAIRS || fg < -1 || bg < -1 || fg>=COLORS || bg>=COLORS) return ERR;
+    pairs[n].fg=fg==-1 ? COLOR_WHITE : fg;
+    pairs[n].bg=bg==-1 ? COLOR_BLACK : bg;
+    dirty=true;
+    return OK;
+}
+
+int move(int y, int x)
+{
+    if ((unsigned)y>=LINES || (unsigned)x>=COLS) return ERR;
+    screen.x=x;
+    screen.y=y;
+    if (cursor) dirty=true;
+    return OK;
+}
+
+int erase(void)
+{
+    for (int i=0; i<LINES; ++i)
+        for (int j=0; j<COLS; ++j) cells[i][j]=screen.bg;
+    dirty=true;
+    return move(0,0);
+}
+
+int bkgd(chtype bg)
+{
+    if (!(bg&A_CHARTEXT)) bg|=' ';
+    for (int i=0; i<LINES; ++i)
+        for (int j=0; j<COLS; ++j)
+            if (cells[i][j]==screen.bg) cells[i][j]=bg;
+    screen.bg=bg;
+    dirty=true;
+    return OK;
+}
+
+int attrset(chtype a)
+{
+    screen.attr=a & ~A_CHARTEXT;
+    return OK;
+}
+
+int attron(chtype a)
+{
+    if (a&A_COLOR) screen.attr &= ~A_COLOR;
+    return attrset(screen.attr | a);
+}
+
+int attroff(chtype a) { return attrset(screen.attr & ~a); }
+chtype inch(void) { return cells[screen.y][screen.x]; }
+
+int addch(chtype c)
+{
+    dirty=true;
+    unsigned ch=c&A_CHARTEXT;
+    if (ch=='\r') return move(screen.y,0);
+    if (ch=='\b') return move(screen.y,screen.x-1);
+    if (ch=='\t') {
+        int count=8-screen.x%8;
+        while (count--) if (addch(' ')==ERR) return ERR;
+        return OK;
+    }
+    if (ch=='\n') {
+        for (int x=screen.x; x<COLS; ++x) cells[screen.y][x]=screen.bg;
+    } else {
+        if (!(c&A_COLOR)) c|=screen.attr&A_COLOR;
+        if (!(c&A_COLOR)) c|=screen.bg&A_COLOR;
+        cells[screen.y][screen.x]=c | (screen.attr & ~A_COLOR);
+        if (screen.x+1<COLS) return move(screen.y,screen.x+1);
+    }
+    return move(screen.y+1,0);
+}
+
+int addstr(const char *s)
+{
+    while (*s) if (addch((unsigned char)*s++)==ERR) return ERR;
+    return OK;
+}
+
+static int formatted(const char *fmt, va_list args)
+{
+    char buf[LINES*COLS+1];
+    int n=vsnprintf(buf,sizeof(buf),fmt,args);
+    return n<0 || n>LINES*COLS ? ERR : addstr(buf);
+}
+
+int printw(const char *fmt, ...)
+{
+    va_list args;
+    va_start(args,fmt);
+    int result=formatted(fmt,args);
+    va_end(args);
+    return result;
+}
+
+int border(chtype l, chtype r, chtype t, chtype b, chtype tl, chtype tr, chtype bl, chtype br)
+{
+    int y=screen.y, x=screen.x;
+    for (int i=1; i<COLS-1; ++i) {
+        mvaddch(0,i,t ? t : '-');
+        mvaddch(LINES-1,i,b ? b : '-');
+    }
+    for (int i=1; i<LINES-1; ++i) {
+        mvaddch(i,0,l ? l : '|');
+        mvaddch(i,COLS-1,r ? r : '|');
+    }
+    mvaddch(0,0,tl ? tl : '+');
+    mvaddch(0,COLS-1,tr ? tr : '+');
+    mvaddch(LINES-1,0,bl ? bl : '+');
+    mvaddch(LINES-1,COLS-1,br ? br : '+');
+    return move(y,x);
+}
+
+int curs_set(int mode)
+{
+    int previous=cursor;
+    if ((unsigned)mode>2) return ERR;
+    cursor=mode;
+    dirty=true;
+    return previous;
+}
+
+int keypad(WINDOW *win, bool enabled)
+{
+    if (!win) return ERR;
+    win->keys=enabled;
+    return OK;
+}
+
+void wtimeout(WINDOW *win, int ms) { if (win) win->delay=ms; }
+
+int nodelay(WINDOW *win, bool enabled)
+{
+    if (!win) return ERR;
+    wtimeout(win,enabled ? 0 : -1);
+    return OK;
+}
+
+int halfdelay(int tenths)
+{
+    if (tenths<1 || tenths>255) return ERR;
+    timeout(tenths*100);
+    return OK;
+}
+
+int napms(int ms)
+{
+    if (ms<0) return ERR;
+    SDL_Delay(ms);
+    return OK;
+}
+
+static int touch_key(int x, int y)
+{
+    if (x<0 || x>=WIDTH || y<GRID || y>=HEIGHT) return ERR;
+    int k=(y-GRID)/KH*12+x/KW;
+    switch (k) {
+        case 10: return 27;
+        case 11: return screen.keys ? KEY_BACKSPACE : 8;
+        case 22: return KEY_UP;
+        case 23: return '\t';
+        case 33: return KEY_LEFT;
+        case 34: return KEY_DOWN;
+        case 35: return KEY_RIGHT;
+        case 45: shift=!shift; dirty=true; refresh(); return ERR;
+        case 46: return ' ';
+        case 47: return '\n';
+        default: return letter(keys[k][0]);
+    }
+}
+
+static int key(SDL_Keysym sym)
+{
+    switch (sym.sym) {
+        case SDLK_UP: return KEY_UP;
+        case SDLK_DOWN: return KEY_DOWN;
+        case SDLK_LEFT: return KEY_LEFT;
+        case SDLK_RIGHT: return KEY_RIGHT;
+        case SDLK_BACKSPACE: return screen.keys ? KEY_BACKSPACE : 8;
+        case SDLK_KP_ENTER: return screen.keys ? KEY_ENTER : '\n';
+        case SDLK_RETURN: return '\n';
+        case SDLK_AC_BACK: return 27;
+        default:
+            if (sym.sym>127) return ERR;
+            if (sym.sym>='a' && sym.sym<='z' && (sym.mod & KMOD_SHIFT)) return sym.sym-'a'+'A';
+            return sym.sym;
+    }
+}
+
+int wgetch(WINDOW *win)
+{
+    if (win!=stdscr || refresh()==ERR) return ERR;
+    Uint32 start=SDL_GetTicks();
+    for (;;) {
+        SDL_Event event;
+        int ms=win->delay;
+        if (ms>0) {
+            Uint32 elapsed=SDL_GetTicks()-start;
+            if (elapsed>=(Uint32)ms) return ERR;
+            ms-=(int)elapsed;
+        }
+        if (!(ms==0 ? SDL_PollEvent(&event) : SDL_WaitEventTimeout(&event,ms))) return ERR;
+        int code=ERR;
+        switch (event.type) {
+            case SDL_QUIT: endwin(); exit(0);
+            case SDL_KEYDOWN: code=key(event.key.keysym); break;
+            case SDL_FINGERDOWN:
+                code=touch_key((int)(event.tfinger.x*WIDTH),(int)(event.tfinger.y*HEIGHT));
+                break;
+            case SDL_MOUSEBUTTONDOWN:
+                if (event.button.which!=SDL_TOUCH_MOUSEID) code=touch_key(event.button.x,event.button.y);
+                break;
+            case SDL_WINDOWEVENT:
+                if (event.window.event==SDL_WINDOWEVENT_EXPOSED) {
+                    dirty=true;
+                    refresh();
+                }
+                break;
+        }
+        if (code!=ERR) return code;
+    }
+}
