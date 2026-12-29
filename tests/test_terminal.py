@@ -57,6 +57,12 @@ int main(int argc, char **argv)
     Uint32 pixel=0;
     assert(SDL_RenderReadPixels(renderer,&area,SDL_PIXELFORMAT_RGB888,&pixel,4)==0);
     assert((pixel&0xffffff)==0x00ff00);
+    init_pair(5,0,196);
+    mvaddch(4,6,' '|COLOR_PAIR(5));
+    assert(refresh()==OK);
+    SDL_Rect bright={6*12,4*16,1,1};
+    assert(SDL_RenderReadPixels(renderer,&bright,SDL_PIXELFORMAT_RGB888,&pixel,4)==0);
+    assert((pixel&0xffffff)==0xff0000);
     keypad(stdscr,TRUE);
     timeout(100);
     tap(1,10);

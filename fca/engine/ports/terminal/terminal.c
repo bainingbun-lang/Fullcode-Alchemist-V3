@@ -110,8 +110,15 @@ WINDOW *initscr(void)
     screen=(WINDOW){.delay=-1,.bg=' '};
     shift=false;
     cursor=1;
-    for (int i=0; i<8; ++i)
-        palette[i]=(i&1 ? 0xff0000 : 0) | (i&2 ? 0xff00 : 0) | (i&4 ? 0xff : 0);
+    for (int i=0; i<16; ++i) {
+        Uint32 rest=i<8 ? 0 : 0x55;
+        palette[i]=(i&1 ? 0xff : rest)<<16 | (i&2 ? 0xff : rest)<<8 | (i&4 ? 0xff : rest);
+    }
+    for (int i=16; i<232; ++i) {
+        int c=i-16, r=c/36, g=c/6%6, b=c%6;
+        palette[i]=(r ? 55+40*r : 0)<<16 | (g ? 55+40*g : 0)<<8 | (b ? 55+40*b : 0);
+    }
+    for (int i=232; i<256; ++i) palette[i]=(8+10*(i-232))*0x010101;
     init_pair(0,7,0);
     erase();
     refresh();
