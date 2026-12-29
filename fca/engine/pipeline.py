@@ -10,7 +10,7 @@ import subprocess
 from pathlib import Path
 
 from fca.analysis.importer import import_project
-from fca.build.android import build_android
+from fca.build.android import _sdl_header_alias, build_android
 from fca.engine import astscan, rules
 from fca.engine.actions import Action, Gap, Workspace, file_hashes
 from fca.engine.model import Model, build_model
@@ -22,6 +22,11 @@ LOCK_VERSION = 1
 BASE_DEFINES = ("_WIN32", "WIN32")
 _FILE_API = re.compile(r"\b(fopen|fopen_s|_wfopen|CreateFileA|CreateFileW|CreateFile|ifstream|ofstream)\b")
 _LITERAL = re.compile(r'"((?:[^"\\\n]|\\.)+)"')
+_SDL_LITERAL = re.compile(
+    r"\b(?:SDL_(?:RWFromFile|LoadBMP|LoadWAV|LoadFile)|IMG_Load(?:Animation)?|"
+    r"Mix_Load(?:WAV|MUS)|TTF_OpenFont(?:Index)?(?:DPI)?)\s*\(\s*" + _LITERAL.pattern
+)
+_SDL_TEXTURE = re.compile(r"\bIMG_LoadTexture\s*\(\s*[^,;]+,\s*" + _LITERAL.pattern)
 _FORCED_HEADERS = {"fca_msvc_crt.h", "fca_scope_exit.h"}
 _SETTINGS = {
     "ldflag": r"-Wl,--no-dependent-libraries",
@@ -93,12 +98,19 @@ class Project:
             paths.append(str(path))
         return paths
 
-    def assets(self) -> tuple[list[str], list[str]]:
+    def uses_file_api(self) -> bool:
+        return any(_FILE_API.search((self.workspace.root / name).read_text(encoding="utf-8", errors="replace"))
+                   for name in self.model.sources)
+
+    def assets(self, *, file_api: bool | None = None) -> tuple[list[str], list[str]]:
+        if file_api is None:
+            file_api = self.uses_file_api()
         found, outside = [], []
         root = self.workspace.root
         for name in self.model.sources:
             text = (root / name).read_text(encoding="utf-8", errors="replace")
-            for literal in _LITERAL.findall(text):
+            literals = _LITERAL.findall(text) if file_api else _SDL_LITERAL.findall(text) + _SDL_TEXTURE.findall(text)
+            for literal in literals:
                 relative = literal.replace("\\\\", "/")
                 if len(relative) > 200 or "\\" in relative or relative.startswith("/"):
                     continue
@@ -131,6 +143,9 @@ class Project:
         includes = [generated]
         if _values(actions, "compat_include"):
             includes.append(rules.COMPAT / "include")
+        core, *other = self.toolchain.include_dirs
+        project_dirs = (self.workspace.root / item for item in self.model.include_dirs)
+        _sdl_header_alias(generated / "SDL2", (core, *includes, *project_dirs, *other))
         cflags = []
         for header in _values(actions, "force"):
             cflags += ["-include", str(rules.COMPAT / header)]
@@ -145,7 +160,7 @@ class Project:
         if not self._oracle:
             defines = [*BASE_DEFINES, *defines]
         base = list(self._oracle or [self.toolchain.abi.target(), f"--sysroot={self.toolchain.sysroot}"])
-        base += [f"-I{path}" for path in includes]
+        base += [f"-I{path}" for path in (*includes, *self.toolchain.include_dirs)]
         base.append(f"-I{self.toolchain.shim / 'include'}" if not self._oracle else "-Wno-everything")
         findings = []
         digest = hashlib.sha256(json.dumps([file_hashes(root), defines, base], sort_keys=True, default=str).encode()).hexdigest()
@@ -187,11 +202,12 @@ class Project:
             if clean not in rules.DEFAULT_WINDOWS_LIBRARIES and f"library:{clean}" not in {p for a in actions for p in a.provides}:
                 gap = Gap("missing_library", clean, message=f"the project links {clean}")
                 gaps.setdefault(gap.ident, gap)
-        uses_files = any(_FILE_API.search((root / name).read_text(encoding="utf-8", errors="replace")) for name in self.model.sources)
-        if uses_files and not _values(actions, "cwd"):
+        file_api = self.uses_file_api()
+        assets, outside = self.assets(file_api=file_api)
+        if (file_api or assets) and not _values(actions, "cwd"):
             gap = Gap("storage", "relative-paths", message="files are opened relative to the program folder")
             gaps.setdefault(gap.ident, gap)
-        for name in self.assets()[1] if uses_files else ():
+        for name in outside:
             gap = Gap("asset", name, message=f"{name} is outside the program folder and was not bundled")
             gaps.setdefault(gap.ident, gap)
         stages["link"] = 0
