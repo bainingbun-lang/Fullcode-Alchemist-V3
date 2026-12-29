@@ -59,8 +59,12 @@ void glutBitmapCharacter(void *font, int character)
     for (int y = 0; y < 8 * scale; y++) {
         unsigned char bits = glyph[7 - y / scale];
         for (int x = 0; x < 8 * scale; x++)
-            if (bits & (0x80 >> (x / scale))) rows[y * scale + x / 8] |= 0x80 >> (x % 8);
+            if (bits & (1 << (x / scale))) rows[y * scale + x / 8] |= 0x80 >> (x % 8);
     }
+    float color[4];
+    glGetFloatv(GL_CURRENT_COLOR, color);
+    for (int i = 0; i < 4; i++) color[i] = SDL_clamp(color[i], 0.0f, 1.0f);
+    glColor4fv(color);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glBitmap(8 * scale, 8 * scale, 0, scale, 8 * scale, 0, rows);
 }
