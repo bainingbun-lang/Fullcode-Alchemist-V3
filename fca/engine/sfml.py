@@ -24,10 +24,12 @@ def version_for(source: Path) -> str | None:
         return None
     text = re.sub(r"(?s)#\[(=*)\[.*?\]\1\]", "", cmake.read_text(errors="replace"))
     text = re.sub(r"#[^\n]*", "", text).lower()
-    if re.search(r'(?:find_package\s*\(\s*sfml\s+|sfml_version\s+|fetchcontent_declare\s*\(\s*sfml\b[^)]*git_tag\s+)"?v?3\b', text):
-        if re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml::(?:graphics|window)\b", text):
-            return _V3
-        return None
+    declared = r'(?:find_package\s*\(\s*sfml\s+|sfml_version\s+|fetchcontent_declare\s*\(\s*sfml\b[^)]*git_tag\s+)"?v?'
+    modern = re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml::(?:graphics|window)\b", text)
+    if re.search(declared + r"3\b", text):
+        return _V3 if modern else None
+    if modern and not re.search(declared + r"2\b", text):
+        return _V3
     if re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml-(?:graphics|window)\b|find_package\s*\(\s*sfml\s+(?:2\b|(?:required\s+)?components\b)", text):
         return "2.6.2"
     return None
@@ -167,7 +169,20 @@ def wait_for_surface(root: Path) -> None:
     context.write_text(text)
 
 
+def strip_asset_prefixes(root: Path) -> None:
+    target = root / "src/SFML/System/Android/ResourceStream.cpp"
+    text = target.read_text()
+    old = "    m_file.reset(AAssetManager_open(states.activity->assetManager, filename.c_str(), AASSET_MODE_UNKNOWN));\n"
+    if old not in text:
+        raise ValueError("SFML sources changed: the asset path fix no longer applies")
+    target.write_text(text.replace(old, """    std::string path = filename.string();
+    while (path.find("../") == 0 || path.find("./") == 0)
+        path.erase(0, path.find('/') + 1);
+""" + old.replace("filename.c_str()", "path.c_str()"), 1))
+
+
 def adapt_v3(root: Path) -> None:
+    strip_asset_prefixes(root)
     window = root / "src/SFML/Window/Android/WindowImplAndroid.cpp"
     text = window.read_text()
     for old, new in (

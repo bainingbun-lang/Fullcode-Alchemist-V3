@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -53,6 +55,34 @@ class SfmlTests(unittest.TestCase):
         render.write_text("    Texture::bind(texture, coordinateType);\n")
         sfml.disable_missing_texture(self.root, True)
         self.assertIn("glDisable(GL_TEXTURE_2D)", render.read_text())
+
+    def test_sfml3_unversioned_namespaced_targets(self):
+        self.cmake.write_text("find_package(SFML COMPONENTS Graphics REQUIRED)\ntarget_link_libraries(app SFML::Graphics)")
+        self.assertEqual(sfml.version_for(self.source), "3.1.0")
+        self.cmake.write_text("find_package(SFML 2.6 COMPONENTS graphics)\ntarget_link_libraries(app SFML::Graphics)")
+        self.assertEqual(sfml.version_for(self.source), "2.6.2")
+
+    def test_sfml3_relative_asset_paths(self):
+        stream = self.root / "src/SFML/System/Android/ResourceStream.cpp"
+        stream.parent.mkdir(parents=True)
+        stream.write_text("    m_file.reset(AAssetManager_open(states.activity->assetManager, filename.c_str(), "
+                          "AASSET_MODE_UNKNOWN));\n")
+        sfml.strip_asset_prefixes(self.root)
+        self.assertIn('path.find("./") == 0', stream.read_text())
+        self.assertIn("path.c_str()", stream.read_text())
+        with self.assertRaises(ValueError):
+            sfml.strip_asset_prefixes(self.root)
+
+    @unittest.skipUnless(shutil.which("cmake") and shutil.which("make"), "cmake is not available")
+    def test_sfml3_main_target(self):
+        hook = Path(sfml.__file__).with_name("compat") / "sfml.cmake"
+        self.cmake.write_text("cmake_minimum_required(VERSION 3.20)\nproject(probe NONE)\n"
+                              f'include("{hook.as_posix()}")\n'
+                              "if(NOT TARGET SFML::Main OR NOT TARGET SFML::Graphics)\n"
+                              "message(FATAL_ERROR missing)\nendif()\n")
+        result = subprocess.run(["cmake", "-S", str(self.source), "-B", str(self.root / "probe"),
+                                 "-DFCA_SFML_VERSION=3.1.0"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_trust(self):
         output = self.root / "build"
