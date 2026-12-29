@@ -14,8 +14,14 @@ def _old_randrange(self, start, stop=None, step=1):
     return _randrange(self, _whole(start), _whole(stop), _whole(step))
 
 
+def _old_randint(self, a, b):
+    return self.randrange(a, _whole(b) + 1)
+
+
 random.Random.randrange = _old_randrange
+random.Random.randint = _old_randint
 random.randrange = random._inst.randrange
+random.randint = random._inst.randint
 
 _import = builtins.__import__
 

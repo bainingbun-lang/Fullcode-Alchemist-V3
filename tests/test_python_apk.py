@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
@@ -72,6 +74,12 @@ class PythonApkTests(unittest.TestCase):
         pyrt.open_from_current_folder(path)
         pyrt.open_from_current_folder(path)
         self.assertEqual((path / "src/file/SDL_rwops.c").read_text().count("access(file, F_OK)"), 1)
+
+    def test_random_takes_whole_floats_as_older_python_did(self):
+        script = (f"import runpy, random; runpy.run_path({str(pythonapk.SHIMS / 'sitecustomize.py')!r}); "
+                  "print(random.randint(3, 3.0), random.randrange(4.0, 5.0))")
+        result = subprocess.run([sys.executable, "-I", "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.stdout.split(), ["3", "4"], result.stderr)
 
 
 if __name__ == "__main__":
