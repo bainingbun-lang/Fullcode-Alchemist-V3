@@ -30,6 +30,16 @@ class RustTests(unittest.TestCase):
         self.write("Cargo.toml", '[dependencies]\nmacroquad="0.4"\n')
         self.assertEqual(choose(self.root), "rust")
 
+    def test_a_rust_tool_inside_another_project_does_not_take_it_over(self):
+        self.write("tools/x/Cargo.toml", '[dependencies]\nsdl2="1"\n')
+        self.write("CMakeLists.txt", "project(a)")
+        self.assertIsNone(rustapk.project_root(self.root))
+        (self.root / "CMakeLists.txt").unlink()
+        self.write("Makefile", "all:")
+        self.assertEqual(rustapk.project_root(self.root), self.root / "tools/x")
+        self.write("main.c", "int main(void) { return 0; }")
+        self.assertIsNone(rustapk.project_root(self.root))
+
     def test_nested_project_and_vendored_copies(self):
         self.write("vendor/x/Cargo.toml", '[dependencies]\nsdl2="1"\n')
         self.assertIsNone(rustapk.project_root(self.root))

@@ -18,7 +18,9 @@ _DESKTOP = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 _BUILD_FILES = {"cargo.toml", "cargo.lock", "cross.toml", "rustfmt.toml", "clippy.toml", "rust-toolchain",
                 "rust-toolchain.toml"}
 _NETWORK = re.compile(r"\b(?:std::net\b|TcpStream|TcpListener|UdpSocket)")
-_NETWORK_CRATES = {"reqwest", "ureq", "hyper", "tungstenite", "renet", "laminar"}
+_NETWORK_CRATES = {"reqwest", "ureq", "hyper", "tungstenite", "renet", "laminar", "quad-net", "minreq", "attohttpc"}
+_OTHER_ROOTS = ("CMakeLists.txt", "pom.xml")
+_MAKEFILES = ("Makefile", "makefile", "GNUmakefile")
 
 _RESIZE = "QuadNative.surfaceOnSurfaceChanged(surface, width, height);"
 
@@ -55,7 +57,18 @@ def _dependencies(manifest: dict) -> set[str]:
             for table in tables for name, value in table.get("dependencies", {}).items()}
 
 
+def _other_project(source: Path) -> bool:
+    if (source / "Cargo.toml").is_file():
+        return False
+    if any((source / name).is_file() for name in _OTHER_ROOTS):
+        return True
+    return (any((source / name).is_file() for name in _MAKEFILES)
+            and any(path.suffix.lower() in (".c", ".cc", ".cpp", ".cxx") for path in source.rglob("*")))
+
+
 def project_root(source: Path) -> Path | None:
+    if _other_project(source):
+        return None
     found = []
     for path in _manifests(source):
         try:
