@@ -18,8 +18,8 @@ _SKIP = {"build", "cmake-build-debug", "cmake-build-release", "examples", "tests
 _CODE = CXX_SUFFIXES | {".c", ".h", ".hpp", ".hh", ".hxx"}
 _ASSETS = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tga", ".dds", ".ktx", ".qoi", ".wav", ".ogg",
            ".mp3", ".flac", ".xm", ".mod", ".ttf", ".otf", ".fnt", ".obj", ".mtl", ".gltf", ".glb",
-           ".iqm", ".vox", ".vs", ".fs", ".glsl", ".tmx", ".tsx", ".json", ".csv", ".txt", ".rgs"}
-_INCLUDE = re.compile(r'^\s*#\s*include\s*[<"](?:[^">\n]*/)?raylib\.(?:h|hpp)[">]', re.M)
+           ".iqm", ".vox", ".bin", ".hdr", ".pkm", ".vs", ".fs", ".glsl", ".tmx", ".tsx", ".json", ".csv", ".txt", ".rgs"}
+_INCLUDE = re.compile(r'^\s*#\s*include\s*[<"](?:[^">\n]*/)?(?:raylib\.(?:h|hpp)|raylib-cpp\.hpp)[">]', re.M)
 _MAIN = re.compile(r'\b(?:int|signed|auto)\s+main\s*\([^;{}]*\)\s*(?:->\s*int\s*)?\{')
 
 
@@ -42,7 +42,7 @@ def detect(root: Path) -> bool:
     for path in _files(root):
         if path.suffix.lower() not in _CODE:
             continue
-        code = re.sub(r'/\*.*?\*/|//[^\n]*', '', path.read_text(errors="replace"), flags=re.S)
+        code = _uncomment(path.read_text(errors="replace"))
         included |= bool(_INCLUDE.search(code))
         if path.suffix.lower() in CXX_SUFFIXES | {".c"}:
             main |= bool(_MAIN.search(code))
@@ -62,6 +62,37 @@ def _library(root: Path, deps: Path) -> Path:
         if all((folder / name).is_file() and not (folder / name).is_symlink() for name in ["raylib.h", *(m + ".c" for m in _MODULES)]):
             return folder
     raise ValueError("missing raylib sources: set FCA_RAYLIB_SRC to the raylib src directory")
+
+
+_SHIM = Path(__file__).parent / "ports/raylib/assets.c"
+_TEST_UNIT = re.compile(r'^tests?$|^test[_-]|[_-]tests?$', re.I)
+
+
+def _uncomment(text: str) -> str:
+    return re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.S)
+
+
+def _program(units: list[Path]) -> list[Path]:
+    mains = [p for p in units if _MAIN.search(_uncomment(p.read_text(errors="replace")))]
+    if len(mains) > 1:
+        kept = [p for p in mains if not _TEST_UNIT.search(p.stem)]
+        if len(kept) > 1:
+            kept = [p for p in kept if p.stem.lower() == "main"]
+        if len(kept) != 1:
+            raise ValueError("raylib needs a single program, found main in " + ", ".join(sorted(p.name for p in mains)))
+        units = [p for p in units if p == kept[0] or p not in mains]
+    return units
+
+
+def _wrapper(files: list[Path], deps: Path) -> list[Path]:
+    wanted = any(p.suffix.lower() in _CODE and re.search(r'raylib-cpp\.hpp[">]', p.read_text(errors="replace"))
+                 for p in files)
+    if not wanted or any(p.name == "raylib-cpp.hpp" for p in files):
+        return []
+    folder = deps / "raylib-cpp/include"
+    if not (folder / "raylib-cpp.hpp").is_file():
+        raise ValueError(f"missing raylib-cpp headers: put them in {folder}")
+    return [folder]
 
 
 def _manifest(name: str) -> str:
@@ -92,7 +123,8 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     if not (glue / "android_native_app_glue.c").is_file() or not sysroot.is_dir():
         raise ValueError("raylib requires ANDROID_NDK_HOME with native_app_glue and NDK_SYSROOT")
     files = list(_files(root))
-    units = [p for p in files if p.suffix.lower() in CXX_SUFFIXES | {".c"}]
+    units = _program([p for p in files if p.suffix.lower() in CXX_SUFFIXES | {".c"}])
+    wrapper = _wrapper(files, deps)
     includes = sorted({p.parent for p in files if p.suffix.lower() in _CODE} | {root})
     work = output / "raylib"
     output.mkdir(parents=True)
@@ -104,9 +136,15 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     native.mkdir()
     flags = [ARM64.target(28), f"--sysroot={sysroot}"]
     runtime = [library / f"{module}.c" for module in _MODULES] + [glue / "android_native_app_glue.c"]
+    extracting = (sysroot / "usr/include/android/asset_manager.h").is_file()
+    if extracting:
+        runtime.append(_SHIM)
 
     def run(*args):
-        subprocess.run(args, check=True, cwd=work)
+        try:
+            subprocess.run(args, check=True, cwd=work)
+        except subprocess.CalledProcessError as error:
+            raise ValueError(f"{Path(str(args[0])).name} failed building the raylib program") from error
 
     def compile_unit(item):
         index, source = item
@@ -114,7 +152,7 @@ def package(root: Path, output: Path, jobs: int) -> Path:
         cpp = source.suffix.lower() in CXX_SUFFIXES
         headers = [library, glue]
         if index >= len(runtime):
-            headers.extend([aliases, *includes])
+            headers.extend([aliases, *includes, *wrapper])
         run("clang++" if cpp else "clang", *flags, "-std=gnu++17" if cpp else "-std=gnu11",
             "-fPIC", "-O2", "-DPLATFORM_ANDROID", "-DGRAPHICS_API_OPENGL_ES2",
             *(f"-I{folder}" for folder in headers), "-c", source, "-o", obj)
@@ -123,7 +161,7 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         objects = list(pool.map(compile_unit, enumerate(runtime + units)))
     run("clang++", *flags, "-shared", "-static-libstdc++", "-Wl,--no-undefined", "-Wl,-z,max-page-size=16384",
-        *objects, "-landroid", "-llog", "-lEGL", "-lGLESv2", "-lOpenSLES", "-ldl", "-lm", "-latomic",
+        *(["-Wl,--wrap=main"] if extracting else []), *objects, "-landroid", "-llog", "-lEGL", "-lGLESv2", "-lOpenSLES", "-ldl", "-lm", "-latomic",
         "-o", native / "libmain.so")
     manifest = work / "AndroidManifest.xml"
     manifest.write_text(_manifest(root.name))
@@ -139,6 +177,9 @@ def package(root: Path, output: Path, jobs: int) -> Path:
         dest = assets / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, dest)
+    names = sorted(path.relative_to(assets).as_posix() for path in assets.rglob("*") if path.is_file())
+    if extracting:
+        (assets / "fca-files.txt").write_text("".join(f"{name}\n" for name in names))
     apk = output / "raylib.apk"
     jar = Path(os.environ.get("ANDROID_JAR", deps / "android.jar")).resolve()
     qtapk.assemble(run, work, apk, manifest, jar, work / "dex", native, assets)

@@ -1,6 +1,6 @@
 # raylib en fca apk
 
-La ruta reconoce un único programa C o C++ con main e inclusión de raylib.h o raylib.hpp. Compila directamente las unidades con Clang del NDK, GLES2 y NativeActivity para arm64-v8a, API mínima 28. No descarga dependencias ni ejecuta scripts del proyecto. Usa las fuentes completas de raylib en raylib/src o bajo external, vendor, third_party o lib. También busca $FCA_DEPS/raylib/src. FCA_RAYLIB_SRC tiene prioridad y apunta al directorio que contiene rcore.c. Para raylib-cpp se necesitan sus cabeceras en el proyecto.
+La ruta reconoce un único programa C o C++ con main e inclusión de raylib.h, raylib.hpp o raylib-cpp.hpp (cabeceras del proyecto o de $FCA_DEPS/raylib-cpp/include). Los main de archivos de prueba se descartan. Al arrancar, los recursos se copian a la carpeta de la app, que es la carpeta actual, para que fopen, ifstream y las rutas ./ funcionen. Compila directamente las unidades con Clang del NDK, GLES2 y NativeActivity para arm64-v8a, API mínima 28. No descarga dependencias ni ejecuta scripts del proyecto. Usa las fuentes completas de raylib en raylib/src o bajo external, vendor, third_party o lib. También busca $FCA_DEPS/raylib/src. FCA_RAYLIB_SRC tiene prioridad y apunta al directorio que contiene rcore.c. Para raylib-cpp se necesitan sus cabeceras en el proyecto.
 
 ## Lote en el host asignado
 

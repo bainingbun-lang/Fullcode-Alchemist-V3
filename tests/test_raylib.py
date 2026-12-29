@@ -112,3 +112,73 @@ void android_main(void) { main(); }
         (self.root / "raylib/src/raylib.h").symlink_to(self.root / "include/game.h")
         with self.assertRaises(ValueError):
             raylib._library(self.root, self.base)
+
+    def test_picks_program_among_test_mains(self):
+        units = [self.write("src/main.cpp", "int main() {}"), self.write("test_model.cpp", "int main() {}"),
+                 self.write("src/util.cpp", "int twice(int v) { return v * 2; }")]
+        self.assertEqual(raylib._program(units), [units[0], units[2]])
+        units.append(self.write("src/editor.cpp", "int main() {}"))
+        self.assertEqual(raylib._program(units), [units[0], units[2]])
+        with self.assertRaisesRegex(ValueError, "single program"):
+            raylib._program([units[3], self.write("src/viewer.cpp", "int main() {}")])
+
+    def test_wrapper_headers(self):
+        self.write("src/main.cpp", '#include "raylib-cpp.hpp"\nint main() {}')
+        self.assertTrue(raylib.detect(self.root))
+        files = list(raylib._files(self.root))
+        with self.assertRaisesRegex(ValueError, "raylib-cpp"):
+            raylib._wrapper(files, self.base)
+        header = self.base / "raylib-cpp/include/raylib-cpp.hpp"
+        header.parent.mkdir(parents=True)
+        header.write_text("")
+        self.assertEqual(raylib._wrapper(files, self.base), [header.parent])
+
+    @unittest.skipUnless(shutil.which("clang"), "requires clang")
+    def test_asset_extraction(self):
+        fake = self.base / "fake"
+        (fake / "android").mkdir(parents=True)
+        (fake / "android_native_app_glue.h").write_text(
+            "#include <android/asset_manager.h>\n"
+            "typedef struct { const char *internalDataPath; AAssetManager *assetManager; } ANativeActivity;\n"
+            "struct android_app { ANativeActivity *activity; };\n")
+        (fake / "android/asset_manager.h").write_text(
+            "#pragma once\n#include <stdio.h>\ntypedef struct AAssetManager AAssetManager;\n"
+            "typedef FILE AAsset;\n#define AASSET_MODE_BUFFER 3\n#define AASSET_MODE_STREAMING 2\n"
+            "AAsset *AAssetManager_open(AAssetManager *, const char *, int);\n"
+            "int AAsset_read(AAsset *, void *, size_t);\nvoid AAsset_close(AAsset *);\n")
+        packed, data = self.base / "packed", self.base / "data"
+        (packed / "res/img").mkdir(parents=True)
+        data.mkdir()
+        (packed / "res/img/a.png").write_bytes(b"pixels" * 20000)
+        (packed / "save.txt").write_text("shipped")
+        (data / "save.txt").write_text("played")
+        (packed / "fca-files.txt").write_text("res/img/a.png\nsave.txt\n")
+        harness = self.base / "harness.c"
+        harness.write_text("""
+#include <android_native_app_glue.h>
+#include <string.h>
+int __wrap_main(int, char **);
+static ANativeActivity activity;
+static struct android_app app = {&activity};
+static const char *packed;
+struct android_app *GetAndroidApp(void) { return &app; }
+AAsset *AAssetManager_open(AAssetManager *m, const char *name, int mode) {
+    char path[2048];
+    snprintf(path, sizeof(path), "%s/%s", packed, name);
+    return fopen(path, "rb");
+}
+int AAsset_read(AAsset *a, void *out, size_t n) { return (int)fread(out, 1, n, a); }
+void AAsset_close(AAsset *a) { fclose(a); }
+int __real_main(int argc, char **argv) { return fopen("./res/img/a.png", "rb") ? 0 : 1; }
+int main(int argc, char **argv) {
+    packed = argv[1];
+    activity.internalDataPath = argv[2];
+    return __wrap_main(argc, argv);
+}
+""")
+        program = self.base / "harness"
+        subprocess.run(["clang", "-D_DEFAULT_SOURCE", f"-I{fake}", str(harness), str(raylib._SHIM), "-o", str(program)],
+                       check=True)
+        subprocess.run([str(program), str(packed), str(data)], check=True)
+        self.assertEqual((data / "res/img/a.png").read_bytes(), b"pixels" * 20000)
+        self.assertEqual((data / "save.txt").read_text(), "played")
