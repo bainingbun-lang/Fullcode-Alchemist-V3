@@ -14,6 +14,10 @@ static WINDOW screen;
 WINDOW *stdscr = &screen;
 static bool dirty, shift;
 static int cursor;
+static mmask_t mouse_mask;
+static MEVENT mouse_event;
+static bool pressed;
+static SDL_threadID owner;
 static const char *keys[] = {
     "1","2","3","4","5","6","7","8","9","0","Esc","Del",
     "q","w","e","r","t","y","u","i","o","p","Up","Tab",
@@ -29,8 +33,10 @@ static void fill(int x, int y, int w, int h, Uint32 color)
 
 static void glyph(int x, int y, unsigned ch, Uint32 color, bool bold)
 {
-    if (ch == ACS_BLOCK) {
-        fill(x,y,CW,CH,color);
+    if (ch >= ACS_BLOCK && ch <= ACS_UHALF) {
+        int w=(ch==ACS_LBLOCK || ch==ACS_RBLOCK) ? CW/2 : CW;
+        int h=(ch==ACS_UHALF || ch==ACS_LHALF) ? CH/2 : CH;
+        fill(x+(ch==ACS_RBLOCK ? w : 0),y+(ch==ACS_LHALF ? h : 0),w,h,color);
         return;
     }
     if (ch >= 128) ch='?';
@@ -107,6 +113,10 @@ WINDOW *initscr(void)
         endwin();
         return NULL;
     }
+    owner=SDL_ThreadID();
+    mouse_mask=0;
+    mouse_event.bstate=0;
+    pressed=false;
     screen=(WINDOW){.delay=-1,.bg=' '};
     shift=false;
     cursor=1;
@@ -209,7 +219,32 @@ int addch(chtype c)
 
 int addstr(const char *s)
 {
-    while (*s) if (addch((unsigned char)*s++)==ERR) return ERR;
+    while (*s) {
+        unsigned ch=(unsigned char)*s++;
+        if (ch>=0xc2 && ch<=0xf4) {
+            int count=ch<0xe0 ? 1 : ch<0xf0 ? 2 : 3;
+            ch &= 0x7f >> (count+1);
+            while (count && (*s & 0xc0)==0x80) {
+                ch=(ch<<6) | (*s++ & 0x3f);
+                --count;
+            }
+            if (count) ch='?';
+            switch (ch) {
+                case 0x2588: ch=ACS_BLOCK; break;
+                case 0x2580: ch=ACS_UHALF; break;
+                case 0x2584: ch=ACS_LHALF; break;
+                case 0x258c: ch=ACS_LBLOCK; break;
+                case 0x2590: ch=ACS_RBLOCK; break;
+                case 0x2500: ch=ACS_HLINE; break;
+                case 0x2502: ch=ACS_VLINE; break;
+                case 0x2022: ch=ACS_BULLET; break;
+                case 0x25b8: ch='>'; break;
+                case 0x25c2: ch='<'; break;
+                default: ch=ch>=0x250c && ch<=0x254b ? '+' : '?'; break;
+            }
+        }
+        if (addch(ch)==ERR) return ERR;
+    }
     return OK;
 }
 
@@ -298,11 +333,40 @@ static int touch_key(int x, int y)
         case 33: return KEY_LEFT;
         case 34: return KEY_DOWN;
         case 35: return KEY_RIGHT;
-        case 45: shift=!shift; dirty=true; refresh(); return ERR;
+        case 45: shift=!shift; dirty=true; if (SDL_ThreadID()==owner) refresh(); return ERR;
         case 46: return ' ';
         case 47: return '\n';
         default: return letter(keys[k][0]);
     }
+}
+
+mmask_t mousemask(mmask_t mask, mmask_t *old)
+{
+    if (old) *old=mouse_mask;
+    mouse_event.bstate=0;
+    pressed=false;
+    mouse_mask=mask & ALL_MOUSE_EVENTS;
+    return mouse_mask;
+}
+
+int getmouse(MEVENT *event)
+{
+    if (!event || !mouse_event.bstate) return ERR;
+    *event=mouse_event;
+    mouse_event.bstate=0;
+    return OK;
+}
+
+static int pointer(int x, int y, bool down)
+{
+    bool click=!down && pressed;
+    pressed=down && x>=0 && x<WIDTH && y>=0 && y<GRID;
+    if (x<0 || x>=WIDTH || y<0 || y>=GRID) return down ? touch_key(x,y) : ERR;
+    mmask_t state=down ? BUTTON1_PRESSED : BUTTON1_RELEASED;
+    if (click && (mouse_mask & BUTTON1_CLICKED)) state=BUTTON1_CLICKED;
+    if (!(state & mouse_mask)) return ERR;
+    mouse_event=(MEVENT){.x=x/CW,.y=y/CH,.bstate=state};
+    return KEY_MOUSE;
 }
 
 static int key(SDL_Keysym sym)
@@ -325,7 +389,7 @@ static int key(SDL_Keysym sym)
 
 int wgetch(WINDOW *win)
 {
-    if (win!=stdscr || refresh()==ERR) return ERR;
+    if (win!=stdscr || (SDL_ThreadID()==owner && refresh()==ERR)) return ERR;
     Uint32 start=SDL_GetTicks();
     for (;;) {
         SDL_Event event;
@@ -341,15 +405,18 @@ int wgetch(WINDOW *win)
             case SDL_QUIT: endwin(); exit(0);
             case SDL_KEYDOWN: code=key(event.key.keysym); break;
             case SDL_FINGERDOWN:
-                code=touch_key((int)(event.tfinger.x*WIDTH),(int)(event.tfinger.y*HEIGHT));
+            case SDL_FINGERUP:
+                code=pointer((int)(event.tfinger.x*WIDTH),(int)(event.tfinger.y*HEIGHT),event.type==SDL_FINGERDOWN);
                 break;
             case SDL_MOUSEBUTTONDOWN:
-                if (event.button.which!=SDL_TOUCH_MOUSEID) code=touch_key(event.button.x,event.button.y);
+            case SDL_MOUSEBUTTONUP:
+                if (event.button.which!=SDL_TOUCH_MOUSEID && event.button.button==SDL_BUTTON_LEFT)
+                    code=pointer(event.button.x,event.button.y,event.type==SDL_MOUSEBUTTONDOWN);
                 break;
             case SDL_WINDOWEVENT:
                 if (event.window.event==SDL_WINDOWEVENT_EXPOSED) {
                     dirty=true;
-                    refresh();
+                    if (SDL_ThreadID()==owner) refresh();
                 }
                 break;
         }

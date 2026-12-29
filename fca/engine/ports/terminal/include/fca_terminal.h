@@ -5,8 +5,12 @@
 typedef unsigned int chtype;
 typedef struct { int y, x, delay; chtype attr, bg; bool keys; } WINDOW;
 extern WINDOW *stdscr;
+#ifndef LINES
 #define LINES 30
+#endif
+#ifndef COLS
 #define COLS 80
+#endif
 #define OK 0
 #define ERR (-1)
 #define TRUE 1
@@ -18,6 +22,15 @@ extern WINDOW *stdscr;
 #define KEY_BACKSPACE 263
 #define KEY_ENTER 343
 #define KEY_RESIZE 410
+#define KEY_MOUSE 409
+typedef unsigned int mmask_t;
+typedef struct { short id; int x, y, z; mmask_t bstate; } MEVENT;
+#define BUTTON1_RELEASED 1u
+#define BUTTON1_PRESSED 2u
+#define BUTTON1_CLICKED 4u
+#define ALL_MOUSE_EVENTS (BUTTON1_RELEASED | BUTTON1_PRESSED | BUTTON1_CLICKED)
+mmask_t mousemask(mmask_t mask, mmask_t *old);
+int getmouse(MEVENT *event);
 #define COLORS 256
 #define COLOR_PAIRS 256
 #define COLOR_BLACK 0
@@ -44,6 +57,10 @@ extern WINDOW *stdscr;
 #define ACS_LLCORNER '+'
 #define ACS_LRCORNER '+'
 #define ACS_BLOCK 219
+#define ACS_UHALF 223
+#define ACS_LHALF 220
+#define ACS_LBLOCK 221
+#define ACS_RBLOCK 222
 #define ACS_BULLET '*'
 
 WINDOW *initscr(void);

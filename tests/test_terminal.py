@@ -63,8 +63,53 @@ int main(int argc, char **argv)
     SDL_Rect bright={6*12,4*16,1,1};
     assert(SDL_RenderReadPixels(renderer,&bright,SDL_PIXELFORMAT_RGB888,&pixel,4)==0);
     assert((pixel&0xffffff)==0xff0000);
+    assert(mvaddstr(3,5,"▀▄█◂─│") == OK);
+    assert((mvinch(3,5)&A_CHARTEXT)==ACS_UHALF);
+    assert((mvinch(3,6)&A_CHARTEXT)==ACS_LHALF);
+    assert((mvinch(3,7)&A_CHARTEXT)==ACS_BLOCK);
+    assert((mvinch(3,8)&A_CHARTEXT)=='<');
+    assert((mvinch(3,9)&A_CHARTEXT)=='-');
+    assert((mvinch(3,10)&A_CHARTEXT)=='|');
+    attrset(0);
+    mvaddstr(3,5,"▀▄");
+    assert(refresh()==OK);
+    SDL_Rect half={5*12,3*16,1,1};
+    assert(SDL_RenderReadPixels(renderer,&half,SDL_PIXELFORMAT_RGB888,&pixel,4)==0);
+    assert((pixel&0xffffff)==0xffffff);
+    half.y+=12;
+    assert(SDL_RenderReadPixels(renderer,&half,SDL_PIXELFORMAT_RGB888,&pixel,4)==0);
+    assert((pixel&0xffffff)==0);
+    half.x+=12;
+    assert(SDL_RenderReadPixels(renderer,&half,SDL_PIXELFORMAT_RGB888,&pixel,4)==0);
+    assert((pixel&0xffffff)==0xffffff);
     keypad(stdscr,TRUE);
     timeout(100);
+    MEVENT mouse;
+    mmask_t old;
+    assert(getmouse(&mouse)==ERR);
+    assert(mousemask(BUTTON1_CLICKED,&old)==BUTTON1_CLICKED && old==0);
+    SDL_Event down={.type=SDL_FINGERDOWN};
+    down.tfinger.x=0.25f;
+    down.tfinger.y=0.25f;
+    assert(SDL_PushEvent(&down)==1);
+    down.type=SDL_FINGERUP;
+    assert(SDL_PushEvent(&down)==1);
+    assert(getch()==KEY_MOUSE);
+    assert(getmouse(&mouse)==OK && mouse.x==20 && mouse.y==10 && mouse.bstate==BUTTON1_CLICKED);
+    assert(getmouse(&mouse)==ERR);
+    assert(mousemask(BUTTON1_PRESSED|BUTTON1_RELEASED,&old)==(BUTTON1_PRESSED|BUTTON1_RELEASED));
+    assert(old==BUTTON1_CLICKED);
+    SDL_Event button={.type=SDL_MOUSEBUTTONDOWN};
+    button.button.button=SDL_BUTTON_LEFT;
+    button.button.x=35;
+    button.button.y=77;
+    assert(SDL_PushEvent(&button)==1);
+    button.type=SDL_MOUSEBUTTONUP;
+    assert(SDL_PushEvent(&button)==1);
+    assert(getch()==KEY_MOUSE && getmouse(&mouse)==OK && mouse.bstate==BUTTON1_PRESSED);
+    assert(mouse.x==2 && mouse.y==4);
+    assert(getch()==KEY_MOUSE && getmouse(&mouse)==OK && mouse.bstate==BUTTON1_RELEASED);
+    assert(mousemask(0,NULL)==0);
     tap(1,10);
     tap(2,9);
     tap(2,10);
@@ -136,6 +181,62 @@ class TerminalTest(unittest.TestCase):
             survey.assert_called_once_with(output / "terminal", output, jobs=3, sysroot=self.root)
             package.assert_called_once_with(output / "build", output, self.root, (), None, (), None, internet=False)
         self.assertIn("FATAL_ERROR", (self.source / "CMakeLists.txt").read_text())
+
+    def test_terminal_size_and_cancellation(self):
+        (self.source / "main.c").write_text(r"""
+#include <curses.h>
+#include <pthread.h>
+int main(void) {
+    printf("\033[8;44;104t");
+    printf("\e[8;999;999t");
+    initscr();
+    pthread_cancel(pthread_self());
+}
+""")
+        target = self.root / "generated"
+        terminal.prepare(self.source, target)
+        script = (target / "CMakeLists.txt").read_text()
+        self.assertIn("LINES=44 COLS=104", script)
+        self.assertIn("cancel.c", script)
+        self.assertIn("fca_cancel.h", script)
+
+    @unittest.skipUnless(shutil.which("cc"), "needs a C compiler")
+    def test_cooperative_cancel(self):
+        test = self.root / "worker.c"
+        test.write_text(r"""
+#include <assert.h>
+#include <errno.h>
+#include <fca_cancel.h>
+static void *loop(void *arg)
+{
+    (void)arg;
+    for (;;) usleep(1000);
+    return NULL;
+}
+static void *finish(void *arg)
+{
+    pthread_exit(arg);
+}
+int main(void)
+{
+    pthread_t thread;
+    void *result;
+    for (int i=0;i<16;i++) {
+        assert(!pthread_create(&thread,NULL,loop,NULL));
+        assert(!pthread_cancel(thread));
+        assert(!pthread_join(thread,&result));
+        assert(result==PTHREAD_CANCELED);
+        assert(!pthread_create(&thread,NULL,finish,&thread));
+        assert(!pthread_join(thread,&result));
+        assert(result==&thread);
+    }
+    assert(pthread_cancel(pthread_self())==ESRCH);
+}
+""")
+        exe = self.root / "worker"
+        subprocess.run(["cc", "-pthread", "-Wall", "-Wextra", "-Werror", "-I", terminal._RUNTIME / "include",
+                        terminal._RUNTIME / "cancel.c", test, "-o", exe], check=True)
+        subprocess.run([exe], check=True, timeout=5)
 
     def test_invalid_path(self):
         (self.source / "bad${name}.c").touch()

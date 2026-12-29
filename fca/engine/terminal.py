@@ -44,12 +44,19 @@ def prepare(source: Path, target: Path):
     shutil.copytree(_RUNTIME, target)
     units = []
     includes = {"game"}
+    rows, columns = 30, 80
+    cancellation = False
     for relative in _files(source):
         if not re.fullmatch(r"[\w ./+()-]+", relative.as_posix()):
             raise ValueError(f"unsupported terminal source path: {relative}")
         dest = target / "game" / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source / relative, dest)
+        code = dest.read_text(errors="replace")
+        cancellation |= bool(re.search(r"\bpthread_cancel\s*\(", _code_only(code)))
+        for height, width in re.findall(r"\\(?:e|033|x1[bB])\[8;(\d{1,3});(\d{1,3})t", code):
+            if 12 <= int(height) <= 100 and 48 <= int(width) <= 240:
+                rows, columns = int(height), int(width)
         if relative.suffix == ".c":
             units.append(f'"game/{relative}"')
         else:
@@ -63,12 +70,20 @@ def prepare(source: Path, target: Path):
             path.write_text("#include <fca_terminal.h>\n")
     dirs = " ".join(f'"{path}"' for path in sorted(includes))
     name = "terminal" + hashlib.sha256(source.name.encode()).hexdigest()[:10]
+    threads = ""
+    if cancellation:
+        threads = f"""if(ANDROID)
+target_sources({name} PRIVATE cancel.c)
+set_source_files_properties({' '.join(units)} PROPERTIES COMPILE_OPTIONS "-include;fca_cancel.h")
+endif()
+"""
     (target / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 3.16)
 project({name} C)
 find_package(SDL2 REQUIRED CONFIG)
 add_executable({name} terminal.c {' '.join(units)})
 target_include_directories({name} PRIVATE include {dirs})
-target_link_libraries({name} PRIVATE SDL2::SDL2 m)
+target_compile_definitions({name} PRIVATE LINES={rows} COLS={columns})
+{threads}target_link_libraries({name} PRIVATE SDL2::SDL2 m)
 """)
 
 
