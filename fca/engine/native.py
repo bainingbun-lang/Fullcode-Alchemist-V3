@@ -332,7 +332,7 @@ def ndk_sysroot() -> Path:
     return ndk.modern(path, deps / "ndk-r28")
 
 
-_USES_SDL2 = re.compile(r"(?i)find_package\s*\(\s*SDL2\b")
+_USES_SDL2 = re.compile(r"(?i)find_package\s*\(\s*SDL2\b|pkg_(?:check_modules|search_module)\s*\([^)]*\bsdl2\b")
 _GLUT = re.compile(r"\bfind_package\s*\(\s*GLUT\b[^)]*\bREQUIRED\b", re.I)
 
 

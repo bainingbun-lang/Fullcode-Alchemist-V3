@@ -46,6 +46,8 @@ class GlutTest(unittest.TestCase):
             config = self.prepare(f"find_package(SDL2 REQUIRED)\ntarget_link_libraries(app {lib})")
             self.assertEqual(config.app_flags, "-DSDL_MAIN_HANDLED")
             self.assertEqual(bool(config.prefixes), not lib.startswith("GLES"))
+        config = self.prepare("pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)")
+        self.assertEqual(config.app_flags, "-DSDL_MAIN_HANDLED")
         self.assertFalse(self.prepare("# find_package(GLUT REQUIRED)\nfind_package(GLUT QUIET)").prefixes)
 
     def test_relink_glut_executable_only(self):
