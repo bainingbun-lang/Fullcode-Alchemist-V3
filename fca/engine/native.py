@@ -15,7 +15,8 @@ from fca.engine.toolchain import parse_diagnostics, parse_link
 API = 28
 COMPAT = Path(__file__).with_name("compat")
 TOOLCHAIN = COMPAT / "fca_android.toolchain.cmake"
-_TESTS_ON = re.compile(r"^((?:\w+_)?(?:UNIT_TESTS|BUILD_TESTS|BUILD_TESTING)):BOOL=ON$", re.M)
+_TESTS_ON = re.compile(r"^((?:\w+_)?(?:UNIT_TESTS|BUILD_TESTS|BUILD_TESTING)|\w*(?:ASAN|UBSAN|TSAN|SANITIZERS?)|"
+                       r"\w*(?:WERROR|WARNINGS_AS_ERRORS)):BOOL=ON$", re.M)
 _HOST_INCLUDE = re.compile(rb'^([ \t]*#[ \t]*include[ \t]*)"/usr/include/([^"]+)"', re.M)
 _C_FAMILY = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp"}
 _QT_COMPONENT = re.compile(r'Failed to find required Qt component\s+"(\w+)"')

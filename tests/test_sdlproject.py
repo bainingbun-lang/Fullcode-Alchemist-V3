@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from fca.cli.apk import choose
-from fca.engine import desktopgl, sdlapk, sdlproject
+from fca.engine import desktopgl, native, sdlapk, sdlproject
 
 
 class SdlProjectTest(unittest.TestCase):
@@ -94,3 +94,7 @@ class SdlProjectTest(unittest.TestCase):
         subprocess.run(["cmake", "-S", str(self.root / "app"), "-B", str(self.root / "build"),
                         f"-DSDL2_DIR={config.parent}", "-DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON",
                         "-DCMAKE_MAKE_PROGRAM=/bin/true"], check=True, capture_output=True)
+
+    def test_sanitizers_and_tests_are_turned_off(self):
+        cache = "ENABLE_ASAN:BOOL=ON\nGAME_WERROR:BOOL=ON\nBUILD_TESTING:BOOL=ON\nUSE_AUDIO:BOOL=ON\n"
+        self.assertEqual(native._TESTS_ON.findall(cache), ["ENABLE_ASAN", "GAME_WERROR", "BUILD_TESTING"])
