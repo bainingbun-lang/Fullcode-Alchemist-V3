@@ -394,6 +394,8 @@ public class FcaLauncherActivity extends Activity {
                 write(mark, stamp);
             }
             Os.setenv("@ENV@", root.getAbsolutePath(), true);
+            System.loadLibrary("SDL2");
+            org.libsdl.app.SDLActivity.nativeSetenv("@ENV@", root.getAbsolutePath());
             runOnUiThread(new Runnable() {
                 public void run() {
                     startActivity(new Intent(FcaLauncherActivity.this, FcaSDLActivity.class));

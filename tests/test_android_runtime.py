@@ -24,3 +24,9 @@ def test_runtime_dependencies(tmp_path, consumer):
     assert (native / runtime).exists() == bool(consumer)
     if consumer:
         assert (native / runtime).read_bytes() == b"ndk"
+
+
+def test_launcher_sets_translated_environment_before_main():
+    from fca.build.android import _launcher_source
+    java = _launcher_source("org.fca.test", "DATA")
+    assert java.index('loadLibrary("SDL2")') < java.index('nativeSetenv("DATA"') < java.index("startActivity(")
