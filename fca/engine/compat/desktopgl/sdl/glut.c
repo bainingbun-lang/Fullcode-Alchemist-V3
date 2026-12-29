@@ -271,12 +271,15 @@ static unsigned stencil_at(GLint x, GLint y)
 
 void __wrap_glReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void *data)
 {
-    if (format != GL_STENCIL_INDEX || w != 1 || h != 1 || !display) {
+    static int picking;
+    if (format != GL_STENCIL_INDEX || w != 1 || h != 1 || !display || picking) {
         __real_glReadPixels(x, y, w, h, format, type, data);
         return;
     }
+    picking = 1;
     display();
     unsigned value = stencil_at(x, y);
+    picking = 0;
     dirty = 1;
     if (type == GL_UNSIGNED_BYTE) *(GLubyte *)data = (GLubyte)value;
     else if (type == GL_FLOAT) *(GLfloat *)data = (GLfloat)value;
