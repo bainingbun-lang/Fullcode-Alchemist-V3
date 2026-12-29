@@ -106,5 +106,5 @@ int main(void) {
 """)
         exe = self.root / "callbacks"
         subprocess.run(["cc", f"-I{source}", f"-I{self.root}", "-I/usr/include/SDL2", str(program),
-                        "-lSDL2", "-lGL", "-lm", "-o", str(exe)], check=True)
+                        "-lSDL2", "-lGL", "-lm", "-Wl,--wrap=glReadPixels", "-o", str(exe)], check=True)
         subprocess.run([exe], check=True, timeout=5)

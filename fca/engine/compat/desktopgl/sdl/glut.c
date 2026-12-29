@@ -142,7 +142,7 @@ int glutCreateWindow(const char *title)
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
     if (mode & GLUT_DEPTH) SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
-    if (mode & GLUT_STENCIL) SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
     if (mode & GLUT_ALPHA) SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
     window = SDL_CreateWindow(title, 0, 0, width, height, SDL_WINDOW_OPENGL);
     if (!window) return 0;
@@ -223,6 +223,64 @@ void glutTimerFunc(unsigned delay, void (*callback)(int), int value)
     while (*slot && (*slot)->due <= due) slot = &(*slot)->next;
     *item = (struct timer){due, callback, value, *slot};
     *slot = item;
+}
+
+void __real_glReadPixels(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *);
+
+static unsigned stencil_at(GLint x, GLint y)
+{
+    unsigned value = 0;
+    GLint matrix;
+    glGetIntegerv(GL_MATRIX_MODE, &matrix);
+    glPushAttrib(GL_ALL_ATTRIB_BITS);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_TEXTURE_2D);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_SCISSOR_TEST);
+    glEnable(GL_STENCIL_TEST);
+    glScissor(x, y, 1, 1);
+    glStencilMask(0);
+    glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+    glClearColor(0, 0, 0, 1);
+    for (int bit = 0; bit < 8; bit++) {
+        unsigned char pixel[4] = {0};
+        glClear(GL_COLOR_BUFFER_BIT);
+        glStencilFunc(GL_EQUAL, 1 << bit, 1 << bit);
+        glColor4f(1, 1, 1, 1);
+        glRectf(-1, -1, 1, 1);
+        __real_glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        if (pixel[0] > 127) value |= 1u << bit;
+    }
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glPopMatrix();
+    glPopAttrib();
+    glStencilMask(0xff);
+    glMatrixMode(matrix);
+    return value;
+}
+
+void __wrap_glReadPixels(GLint x, GLint y, GLsizei w, GLsizei h, GLenum format, GLenum type, void *data)
+{
+    if (format != GL_STENCIL_INDEX || w != 1 || h != 1 || !display) {
+        __real_glReadPixels(x, y, w, h, format, type, data);
+        return;
+    }
+    display();
+    unsigned value = stencil_at(x, y);
+    dirty = 1;
+    if (type == GL_UNSIGNED_BYTE) *(GLubyte *)data = (GLubyte)value;
+    else if (type == GL_FLOAT) *(GLfloat *)data = (GLfloat)value;
+    else *(GLuint *)data = value;
 }
 
 void glutMainLoop(void)
