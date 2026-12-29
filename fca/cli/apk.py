@@ -9,13 +9,15 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import jme, profiles, raylib, sfml, terminal
+from fca.engine import jme, profiles, raylib, sdlproject, sfml, terminal
 from fca.engine.native import survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
 
 _GRADLE = ("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts")
 _NATIVE = {".c", ".cc", ".cpp", ".cxx", ".vcxproj"}
+_SURVEY = (r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6|GLUT)\b|"
+           r"pkg_(check_modules|search_module)\s*\([^)]*\b(sdl2|SDL2)\b")
 
 
 def add_apk(commands) -> None:
@@ -53,11 +55,13 @@ def choose(source: Path) -> str:
         return "jme"
     if raylib.detect(source):
         return "raylib"
-    if _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6)\b"):
+    if _contains(source, "CMakeLists.txt", _SURVEY):
         return "survey"
     if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
         if terminal.matches(source):
             return "terminal"
+        if sdlproject.describe(source):
+            return "sdl"
         return "port"
     raise ValueError("no APK route for this project: see 'fca build' to compile it without packaging")
 
@@ -90,6 +94,9 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError(f"--define only applies to CMake projects with SDL3 or Qt, not to the {route} route")
     if route == "terminal":
         return terminal.build(source, output, jobs, data, env, touch, marker)
+    if route == "sdl":
+        return sdlproject.package(source, output, jobs, touch=touch, env=tuple(env), marker=marker,
+                                  data=tuple(Path(folder).resolve() for folder in data))
     if (touch or env or marker or data) and route != "survey":
         raise ValueError(f"--touch, --env, --import-data and --data only apply to SDL projects, not to the {route} route")
     if route == "sfml":
@@ -137,7 +144,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             failure = error
         # small SDL2 programs written for Windows are what the port route is for
-        if defines or not _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*SDL2\b"):
+        if defines or not _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*SDL2\b|pkg_check_modules\s*\([^)]*\bsdl2\b"):
             raise failure
         print(f"{failure}\ntrying the port route")
         output = output / "port"

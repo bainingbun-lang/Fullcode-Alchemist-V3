@@ -374,7 +374,8 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     native, assets = project / "libs" / qtapk.ABI, project / "assets"
     for directory in (native, assets, project / "classes", project / "dex"):
         directory.mkdir(parents=True)
-    identifier = "org.fca." + re.sub(r"[^a-z0-9]", "", name.lower())
+    identifier = re.sub(r"[^a-z0-9]", "", name.lower())
+    identifier = "org.fca." + (identifier if identifier[:1].isalpha() else "app" + identifier)
     package_dir = project / "java" / identifier.replace(".", "/")
     package_dir.mkdir(parents=True)
     base, overrides, own = "org.libsdl.app.SDLActivity", "", []
