@@ -9,3 +9,5 @@ macroquad usa la actividad Java que trae miniquad (`.MainActivity`). SDL2 usa la
 Los archivos del proyecto que no son código ni binarios de escritorio viajan dentro del APK con la misma ruta relativa. El APK no pide permisos, salvo INTERNET si el programa usa la red.
 
 No cubre winit sin macroquad, fltk-rs ni las características `bundled` o `static-link` de sdl2.
+
+En un espacio de trabajo Cargo, FCA busca un ejecutable que dependa de uno de los motores compatibles. Si el único programa gráfico usa fltk-rs, añadir una utilidad de consola con clap en otro paquete del mismo espacio de trabajo no habilita la generación de APK.

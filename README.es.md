@@ -61,7 +61,7 @@ Lo que no funciona, o funciona a medias:
 
 - Direct3D está a medias: las bibliotecas DXVK se compilan solas, pero unirlas a tu juego todavía es manual. No hay Direct3D 8, 10 ni 12. Probado en un solo teléfono.
 - Las APK de 32 bits se generan, pero nunca se han ejecutado en un dispositivo.
-- La capa Win32 cubre ventanas, GDI por software, hilos, tiempo, memoria, texto, carga de bibliotecas y audio WAV. No cubre MP3 ni MIDI.
+- La capa Win32 cubre ventanas, GDI por software, hilos, tiempo, memoria, texto, carga de bibliotecas y audio WAV. No cubre MP3 ni MIDI. Tampoco implementa Direct3D 11, la captura de escritorio mediante DXGI ni las superposiciones sobre otras aplicaciones. Elegir los archivos con `--source-file` resuelve la selección del programa, pero esas funciones requieren un port propio.
 - `wchar_t` vale 32 bits en Android y 16 en Windows. La capa usa UTF-32, así que los textos fuera del plano básico de Unicode no llevan pares sustitutos.
 - Un proyecto reservado del corpus, que no se usó para ajustar nada, falló en su primera prueba. Es la medida honesta de lo general que es la herramienta hoy.
 
