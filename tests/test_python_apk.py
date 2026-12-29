@@ -172,6 +172,14 @@ assert window.manager == "place"
         result = subprocess.run([sys.executable, "-I", "-B", "-c", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_tk_geometry_classes_are_reachable_by_name(self):
+        script = (f"import sys; sys.path.insert(0, {str(pythonapk.SHIMS)!r}); import tkinter as tk; "
+                  "assert tk.Grid.columnconfigure is tk.Misc.columnconfigure; "
+                  "assert tk.Grid.rowconfigure is tk.Misc.rowconfigure; "
+                  "assert tk.Pack.pack is tk.Widget.pack and tk.Place.place is tk.Widget.place")
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_downloads_are_pinned(self):
         for url, digest in (*pyrt.ARCHIVES.values(), *((u, d) for u, d, _ in pyrt.WHEELS.values())):
             self.assertTrue(url.startswith("https://"))

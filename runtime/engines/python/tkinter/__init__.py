@@ -693,6 +693,15 @@ class Widget(Misc):
             surface.fill(color, self.rect)
 
 
+Pack = Place = Widget
+
+
+class Grid:
+    columnconfigure = grid_columnconfigure = Misc.grid_columnconfigure
+    rowconfigure = grid_rowconfigure = Misc.grid_rowconfigure
+    grid = grid_configure = Widget.grid
+
+
 class Frame(Widget):
     def _content(self):
         return (_pixels(self.options.get("width", 0)), _pixels(self.options.get("height", 0)))
