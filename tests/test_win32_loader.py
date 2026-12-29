@@ -23,6 +23,7 @@ __attribute__((destructor)) static void on_unload() { observe_constructor(GetMod
             (root / "loader_test.cpp").write_text(r'''
 #include <cassert>
 #include <chrono>
+#include <initializer_list>
 #include <thread>
 #include "windows.h"
 #include "mmsystem.h"

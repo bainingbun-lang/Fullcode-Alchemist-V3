@@ -22,7 +22,9 @@ static inline int fca_strcpy_s(char *out, size_t size, const char *in) {
     return 0;
 }
 static inline int fca_strcat_s(char *out, size_t size, const char *in) {
-    size_t used = out ? strnlen(out, size) : size;
+    if (!out) return EINVAL;
+    size_t used = 0;
+    while (used < size && out[used]) ++used;
     if (used >= size) return EINVAL;
     return fca_strcpy_s(out + used, size - used, in);
 }
