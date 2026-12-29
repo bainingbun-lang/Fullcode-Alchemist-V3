@@ -73,3 +73,8 @@ class SfmlTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "SHA256"):
             sfml.runtime(self.root, [], 1, self.fail)
         self.assertFalse((self.root / "sfml.tar.gz").exists())
+
+    def test_unrelated_mentions(self):
+        for code in ("message(STATUS sfml-graphics)", "#[[\nfind_package(SFML 2)\n]]"):
+            self.cmake.write_text(code)
+            self.assertFalse(sfml.matches(self.source))

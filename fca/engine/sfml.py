@@ -20,10 +20,11 @@ def matches(source: Path) -> bool:
     cmake = source / "CMakeLists.txt"
     if not cmake.is_file():
         return False
-    text = re.sub(r"#[^\n]*", "", cmake.read_text(errors="replace")).lower()
+    text = re.sub(r"(?s)#\[(=*)\[.*?\]\1\]", "", cmake.read_text(errors="replace"))
+    text = re.sub(r"#[^\n]*", "", text).lower()
     if re.search(r'(?:find_package\s*\(\s*sfml\s+|sfml_version\s+|fetchcontent_declare\s*\(\s*sfml\b[^)]*git_tag\s+)"?v?3\b', text):
         return False
-    return bool(re.search(r"\bsfml-(?:graphics|window)\b|find_package\s*\(\s*sfml\s+(?:2\b|(?:required\s+)?components\b)", text))
+    return bool(re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml-(?:graphics|window)\b|find_package\s*\(\s*sfml\s+(?:2\b|(?:required\s+)?components\b)", text))
 
 
 def adapt(root: Path) -> None:
@@ -169,7 +170,7 @@ def package(source: Path, output: Path, jobs: int) -> Path:
     version = hashlib.sha256((ndk / "source.properties").read_bytes()).hexdigest()[:10]
     cache = qtapk.deps().resolve() / f"sfml-2.6.2-{version}"
     flags = configure(ndk)
-    output.mkdir(parents=True, exist_ok=True)
+    output.mkdir(parents=True)
     build = output / "app"
     shim = output / "sfml"
     shim.mkdir()
@@ -197,6 +198,7 @@ def package(source: Path, output: Path, jobs: int) -> Path:
         native = output / "native"
         native.mkdir()
         shutil.copyfile(apps[0], native / "libmain.so")
+        qtapk.bundle_needed(native, build)
         qtapk.bundle_needed(native, lib)
         qtapk.bundle_needed(native, root / "extlibs/libs-android/arm64-v8a")
         shutil.copy2(host / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so", native)
