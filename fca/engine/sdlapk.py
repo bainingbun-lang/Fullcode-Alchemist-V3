@@ -132,7 +132,8 @@ def entry_source(env: tuple[str, ...] = (), function: str = "SDL_main") -> str:
     return source
 
 
-_ENTRY = """#include <stdlib.h>
+_ENTRY = """#include <pwd.h>
+#include <stdlib.h>
 #include <unistd.h>
 __attribute__((weak)) void *_Znwm(size_t size) { void *data = calloc(1, size ? size : 1); if (!data) abort(); return data; }
 __attribute__((weak)) void *_Znam(size_t size) { void *data = calloc(1, size ? size : 1); if (!data) abort(); return data; }
@@ -146,6 +147,10 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
     const char *data = getenv("FCA_DATA");
     if (!data && SDL_AndroidGetInternalStoragePath) data = SDL_AndroidGetInternalStoragePath();
     if (data) { setenv("HOME", data, 1); chdir(data); }
+    struct passwd *account = getpwuid(getuid());
+    const char *user = account && account->pw_name ? account->pw_name : "player";
+    setenv("USER", user, 0);
+    setenv("LOGNAME", user, 0);
     return main(argc, argv);
 }
 """

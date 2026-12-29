@@ -238,6 +238,19 @@ class TerminalTest(unittest.TestCase):
                 make_apk(self.source, self.root / "result", jobs=1)
             package.assert_not_called()
 
+    def test_system_folders_move_into_the_app(self):
+        (self.source / "scores.c").write_text(
+            'const char *dir="/var/games/demo/save/";\n'
+            'const char *make="mkdir -p /var/games/demo/save";\n'
+            'const char *other="/proc/self/var/games/";\n')
+        target = self.root / "generated"
+        terminal.prepare(self.source, target)
+        code = (target / "game" / "scores.c").read_text()
+        self.assertIn('"var/games/demo/save/"', code)
+        self.assertIn('"mkdir -p var/games/demo/save"', code)
+        self.assertIn('"/proc/self/var/games/"', code)
+        self.assertIn('"var/games/demo/save",', (target / "include" / "fca_folders.h").read_text())
+
     def test_packaging(self):
         output = self.root / "result"
         apk = output / "game.apk"

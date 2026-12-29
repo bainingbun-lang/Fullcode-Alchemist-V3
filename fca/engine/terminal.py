@@ -9,6 +9,8 @@ from fca.engine import native, sdlapk
 
 _RUNTIME = Path(__file__).parent / "ports/terminal"
 _CURSES = re.compile(r'^\s*#\s*include\s*[<"](?:ncursesw?/)?n?curses\.h[>"]', re.M)
+_SYSTEM_PATH = re.compile(rb'(?<=[" ])/(?=(?:var/(?:games|lib|local)|tmp)/)')
+_LOCAL_PATH = re.compile(rb'(?<=")((?:var/(?:games|lib|local)|tmp)/[\w.+/-]*)"')
 _GRAPHICS = re.compile(r'^\s*#\s*include\s*[<"](?:SDL|GL/|GLFW/|raylib\.h)', re.M)
 
 
@@ -46,12 +48,16 @@ def prepare(source: Path, target: Path):
     includes = {"game"}
     rows, columns = 30, 80
     cancellation = False
+    folders = {"tmp"}
     for relative in _files(source):
         if not re.fullmatch(r"[\w ./+()-]+", relative.as_posix()):
             raise ValueError(f"unsupported terminal source path: {relative}")
         dest = target / "game" / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source / relative, dest)
+        content, moved = _SYSTEM_PATH.subn(b"", (source / relative).read_bytes())
+        dest.write_bytes(content)
+        if moved:
+            folders.update(path.decode().rsplit("/", 1)[0] for path in _LOCAL_PATH.findall(content))
         code = dest.read_text(errors="replace")
         cancellation |= bool(re.search(r"\bpthread_cancel\s*\(", _code_only(code)))
         for height, width in re.findall(r"\\(?:e|033|x1[bB])\[8;(\d{1,3});(\d{1,3})t", code):
@@ -63,6 +69,10 @@ def prepare(source: Path, target: Path):
             includes.add((Path("game") / relative.parent).as_posix())
     if not units:
         raise ValueError("terminal requires C sources")
+    made = {"/".join(parts[:end]) for parts in (folder.split("/") for folder in folders)
+            for end in range(1, len(parts) + 1) if ".." not in parts}
+    listed = "".join(f'"{folder}",' for folder in sorted(made))
+    (target / "include" / "fca_folders.h").write_text(f"static const char *fca_folders[]={{{listed}0}};\n")
     for folder in ("", "ncurses", "ncursesw"):
         for header in ("curses.h", "ncurses.h"):
             path = target / "include" / folder / header

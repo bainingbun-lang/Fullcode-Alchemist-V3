@@ -1,9 +1,11 @@
 #include <SDL.h>
 #include <stdarg.h>
+#include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
 #include <fca_terminal.h>
 #include "font.h"
+#include <fca_folders.h>
 
 enum { CW=12, CH=16, WIDTH=COLS*CW, GRID=LINES*CH, KW=WIDTH/12, KH=48, HEIGHT=GRID+4*KH };
 static SDL_Window *window;
@@ -567,6 +569,7 @@ int __wrap_main(int argc, char **argv)
 {
     static bool registered;
     program=SDL_ThreadID();
+    for (const char **folder=fca_folders; *folder; ++folder) mkdir(*folder,0700);
     started=held=quitting=false;
     if (output<0) {
         output=syscall(SYS_memfd_create,"fca-output",0);
