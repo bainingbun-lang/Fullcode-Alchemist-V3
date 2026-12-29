@@ -341,7 +341,7 @@ def _links(scripts: str, library: str) -> bool:
     return bool(re.search(r'\btarget_link_libraries\s*\([^)]*?[\s"](?:-l)?' + library + r'(?=[\s")])', scripts, re.I))
 
 
-def prepare_graphics(configuration: Configuration) -> None:
+def prepare_graphics(configuration: Configuration, immediate: bool = False) -> None:
     source = configuration.source
     everything = depends.scripts(source)
     sdl = _USES_SDL2.search(everything)
@@ -361,8 +361,10 @@ def prepare_graphics(configuration: Configuration) -> None:
         configuration.applied.extend(["built-from-source:sdl2", "built-from-source:opengl",
                                       "built-from-source:glu", "glut-sdl2"])
     elif glfw or uses_sdl and (links_gl or depends.uses_gl(source)):
-        if depends.modern_gl(source):
+        if not immediate and depends.modern_gl(source):
             configuration.applied.append(configuration.from_source("fca-gles"))
+            if "GL/glu.h" in included or _links(everything, r"(?:OpenGL::GLU|\$\{OPENGL_glu_LIBRARY\})"):
+                configuration.applied.append(configuration.from_source("glu"))
         else:
             configuration.applied.append(configuration.from_source("opengl"))
             if "GL/glew.h" in included or re.search(r"(?i)find_package\s*\(\s*GLEW\b", everything):
@@ -387,6 +389,11 @@ def provide_declared(configuration: Configuration) -> None:
             print(f"could not provide {name}: {error}")
 
 
+def needs_immediate_gl(report: dict) -> bool:
+    return ("built-from-source:fca-gles" in report.get("applied", [])
+            and any(gap["key"] == "glBegin" for gap in report.get("gaps", [])))
+
+
 def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: tuple[str, ...] = (), jobs: int = 2,
            resume: bool = False, apk: bool = False, data: tuple[Path, ...] = (), touch: Path | None = None,
            env: tuple[str, ...] = (), marker: str | None = None, submodule_source: Path | None = None) -> dict:
@@ -401,23 +408,32 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
     os.environ.setdefault("CCACHE_NOHASHDIR", "1")
     saved = output / "survey.json"
     report = json.loads(saved.read_text()) if resume and saved.is_file() else {}
-    if report.get("configured") and (output / "build/build.ninja").is_file():
-        # ninja reconfigures by itself when the project's scripts change
-        bionic_libraries(output / "bionic", sysroot)
-    else:
+
+    def configure(immediate: bool = False) -> dict:
         configuration = Configuration(source, output / "build", sysroot, defines)
         configuration.follow_unfound = True
-        prepare_graphics(configuration)
+        prepare_graphics(configuration, immediate)
         provide_declared(configuration)
         configured = configuration.run()
         if configured and configuration.app_flags and sdlapk.android_library(output / "build"):
             configuration.app_flags = ""  # a project that knows Android wants SDL to rename it
             configured = configuration.run()
-        report = {"target": ARM64.clang + str(API), "configured": configured,
-                  "applied": configuration.applied, "transforms": transforms,
-                  "error": "" if configured else configuration.log[-3000:]}
+        return {"target": ARM64.clang + str(API), "configured": configured,
+                "applied": configuration.applied, "transforms": transforms,
+                "error": "" if configured else configuration.log[-3000:]}
+
+    if report.get("configured") and (output / "build/build.ninja").is_file():
+        # ninja reconfigures by itself when the project's scripts change
+        bionic_libraries(output / "bionic", sysroot)
+    else:
+        report = configure()
     if report["configured"]:
         report.update(measure(output / "build", source, compile_all(output / "build", jobs)))
+    if needs_immediate_gl(report):
+        shutil.rmtree(output / "build", ignore_errors=True)
+        report = configure(immediate=True)
+        if report["configured"]:
+            report.update(measure(output / "build", source, compile_all(output / "build", jobs)))
     saved.write_text(json.dumps(report, indent=2) + "\n")
     if apk and report["configured"]:
         cache = (output / "build/CMakeCache.txt").read_text(errors="replace")

@@ -298,9 +298,23 @@ _PLAIN_TOKEN = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"|' + _NON_CODE
 _MAIN_DEFINITION = re.compile(r"\bint\s+(?:main|SDL_main)\s*\([^;{}()]*\)\s*(?:noexcept\s*)?\{")
 
 
+_WINDOWS_MAIN = re.compile(r"\bint\s+(?:(?:WINAPI|APIENTRY|CALLBACK|PASCAL|__stdcall)\s+(?:w|_t)?WinMain|(?:wmain|_tmain))"
+                           r"\s*\([^;{}()]*\)\s*\{")
+_GRAPHICAL_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"](?:SDL|GL/|GLES|GLFW/|SFML/|allegro5/|raylib\.h)', re.M)
+_LOCAL_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"\n]+)"', re.M)
+
+
+def _entry_target(entry: Path, units: set[Path], include_dirs: set[Path]) -> dict:
+    return {"name": entry.stem, "type": "executable",
+            "sources": sorted(path.as_posix() for path in units),
+            "include_dirs": sorted(path.as_posix() for path in include_dirs)}
+
+
 def _plain_target(root: Path, files: list[tuple[Path, str]]) -> dict | None:
     units = set()
     entries = []
+    everywhere = {}
+    texts = {}
     included = set()
     headers = set()
     for path, text in files:
@@ -310,8 +324,8 @@ def _plain_target(root: Path, files: list[tuple[Path, str]]) -> dict | None:
         suffix = path.suffix.lower()
         if suffix not in _SOURCE_SUFFIXES or path.is_symlink():
             continue
-        if relative.parent != Path(".") and relative.parts[0].lower() not in ("src", "source", "include", "headers", "inc"):
-            continue
+        top = relative.parent == Path(".") or relative.parts[0].lower() in ("src", "source")
+        listed = top or relative.parts[0].lower() in ("include", "headers", "inc")
 
         def strip_token(match: re.Match) -> str:
             name = match.group(1)
@@ -320,22 +334,65 @@ def _plain_target(root: Path, files: list[tuple[Path, str]]) -> dict | None:
             return " "
 
         code = _PLAIN_TOKEN.sub(strip_token, text)
+        texts[relative] = text
         if suffix in _HEADER_SUFFIXES:
-            headers.add(relative.parent)
-            headers.update(parent for parent in relative.parents if parent.name.lower() in ("include", "headers", "inc"))
-        elif relative.parent == Path(".") or relative.parts[0].lower() in ("src", "source"):
+            if listed:
+                headers.add(relative.parent)
+                headers.update(parent for parent in relative.parents if parent.name.lower() in ("include", "headers", "inc"))
+            continue
+        code = re.sub(r"(?m)^[ \t]*#.*$", "", code)
+        plain = len(_MAIN_DEFINITION.findall(code))
+        if count := plain + len(_WINDOWS_MAIN.findall(code)):
+            everywhere[relative] = (count, bool(_WINDOWS_MAIN.search(code)))
+        if top:
             units.add(relative)
-            code = re.sub(r"(?m)^[ \t]*#.*$", "", code)
-            entries.extend(relative for _ in _MAIN_DEFINITION.finditer(code))
+            entries.extend([relative] * plain)
 
-    if len(entries) != 1 or entries[0] in included:
+    if len(entries) == 1 and entries[0] not in included:
+        entry = entries[0]
+        includes = {directory for directory in headers if directory == entry.parent
+                    or directory.name.lower() in ("include", "headers", "inc") and directory.parent in (Path("."), entry.parent)}
+        return _entry_target(entry, units - included, includes)
+    return _scattered_target(texts, everywhere, included)
+
+
+def _scattered_target(texts: dict[Path, str], mains: dict[Path, tuple[int, bool]], included: set[Path]) -> dict | None:
+    def closure(entry: Path):
+        siblings = {path for path in texts if path.parent == entry.parent and path.suffix.lower() in _IMPLEMENTATION_SUFFIXES
+                    and path not in mains}
+        chosen, include_dirs, pending = set(), set(), [entry, *sorted(siblings)]
+        while pending:
+            current = pending.pop()
+            if current in chosen:
+                continue
+            chosen.add(current)
+            for name in _LOCAL_INCLUDE.findall(texts[current]):
+                header = Path(posixpath.normpath(current.parent / name))
+                if header not in texts:
+                    wanted = Path(name).parts
+                    found = [path for path in texts if path.parts[-len(wanted):] == wanted]
+                    if len(found) != 1:
+                        continue
+                    header = found[0]
+                    include_dirs.add(Path(*header.parts[:-len(wanted)]))
+                pending.append(header)
+                if header.suffix.lower() in _HEADER_SUFFIXES:
+                    stem = [path for path in texts if path.stem == header.stem and path not in mains
+                            and path.suffix.lower() in _IMPLEMENTATION_SUFFIXES]
+                    beside = [path for path in stem if path.parent == header.parent]
+                    pending.extend(beside or (stem if len(stem) == 1 else []))
+        return chosen, include_dirs
+
+    candidates = [path for path, (count, _) in mains.items() if count == 1 and path not in included]
+    if len(candidates) > 1:
+        candidates = [path for path in candidates
+                      if mains[path][1] or any(_GRAPHICAL_INCLUDE.search(texts[item]) for item in closure(path)[0])]
+    if len(candidates) != 1:
         return None
-    entry = entries[0]
-    includes = {directory for directory in headers if directory == entry.parent
-                or directory.name.lower() in ("include", "headers", "inc") and directory.parent in (Path("."), entry.parent)}
-    return {"name": entry.stem, "type": "executable",
-            "sources": sorted(path.as_posix() for path in units - included),
-            "include_dirs": sorted(path.as_posix() for path in includes)}
+    entry = candidates[0]
+    chosen, include_dirs = closure(entry)
+    units = {path for path in chosen - included if path.suffix.lower() in _IMPLEMENTATION_SUFFIXES}
+    return _entry_target(entry, units, include_dirs)
 
 
 def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port: bool = False) -> dict:
@@ -500,9 +557,12 @@ def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port
                        "frameworks": sorted(frameworks),
                        "scripts": sorted(path.relative_to(root).as_posix() for path, _ in gradle_scripts)}
 
-    if not build_systems and not incomplete and not managed_sources:
+    stale_make = build_systems == ["Make"] and not any(item["type"] == "executable" and item["sources"] for item in targets)
+    if (not build_systems or stale_make) and not incomplete and not managed_sources:
         target = _plain_target(root, files)
-        if target:
+        if target and (not build_systems or any(
+                re.search(rf"(?<![\w.]){re.escape(posixpath.basename(source))}\b", text)
+                for source in target["sources"] for _, text in makefiles)):
             targets.append(target)
 
     return {"schema_version": 1, "build_systems": build_systems, "languages": languages,

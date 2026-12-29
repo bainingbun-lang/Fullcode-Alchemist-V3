@@ -11,7 +11,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import allegro, depends, jme, profiles, pythonapk, raylib, rustapk, sdlproject, sfml, swing, terminal
+from fca.engine import allegro, depends, jme, profiles, pythonapk, qmake, raylib, rustapk, sdlproject, sfml, swing, terminal
 from fca.engine.native import _USES_SDL2, survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -70,6 +70,8 @@ def choose(source: Path) -> str:
         return "raylib"
     if allegro.detects(source):
         return "allegro"
+    if qmake.detects(source):
+        return "qmake"
     if _contains(source, "CMakeLists.txt", _SURVEY) or (
             (source / "CMakeLists.txt").is_file() and depends.uses_glfw(source)):
         return "survey"
@@ -111,7 +113,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     print(f"route: {route}")
     if repair_log is not None and route not in pythonapk.KINDS:
         raise ValueError("--repair-log requires a Python project")
-    if route in ("gradle", "survey", "profile", "sfml", "rust") and not trust:
+    if route in ("gradle", "survey", "profile", "sfml", "rust", "qmake") and not trust:
         raise ValueError("this project runs its own build scripts: pass --trust")
     if defines and route != "survey":
         raise ValueError(f"--define only applies to CMake projects with SDL3 or Qt, not to the {route} route")
@@ -131,6 +133,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError(f"--touch, --env, --import-data and --data only apply to SDL projects, not to the {route} route")
     if route == "swing":
         return swing.package(source, output)
+    if route == "qmake":
+        return qmake.package(source, output, jobs)
     if route == "sfml":
         return sfml.package(source, output, jobs)
     if route == "raylib":
