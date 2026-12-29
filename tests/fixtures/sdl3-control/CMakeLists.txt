@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.16)
+project(sdl3control C)
+find_package(SDL3 REQUIRED CONFIG)
+find_package(SDL3_image REQUIRED CONFIG)
+find_package(SDL3_ttf REQUIRED CONFIG)
+add_executable(sdl3control main.c)
+target_link_libraries(sdl3control PRIVATE SDL3_image::SDL3_image SDL3_ttf::SDL3_ttf SDL3::SDL3)

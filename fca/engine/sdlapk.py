@@ -83,8 +83,9 @@ _IMPORT = """
 """
 
 
-def launcher_source(package: str, marker: str | None = None) -> str:
+def launcher_source(package: str, marker: str | None = None, sdl: str = "SDL2") -> str:
     text = _LAUNCHER_TEMPLATE.replace("@PACKAGE@", package).replace("@ENV@", "FCA_DATA")
+    text = text.replace('System.loadLibrary("SDL2")', f'System.loadLibrary("{sdl}")')
     if marker:
         text = _with_import(text, marker)
     # SDL reads a relative path from the app's files folder, not from the current one, so the game starts there
@@ -110,14 +111,21 @@ def _c_string(text: str) -> str:
                          for byte in text.encode()) + '"'
 
 
-def entry_source(env: tuple[str, ...] = ()) -> str:
+def entry_source(env: tuple[str, ...] = (), function: str = "SDL_main") -> str:
     lines = ""
     for item in env:
         name, separator, value = item.partition("=")
         if not separator or not re.fullmatch(r"[A-Za-z_]\w*", name):
             raise ValueError(f"--env takes NAME=VALUE, not {item!r}")
         lines += f"    setenv({_c_string(name)}, {_c_string(value)}, 1);\n"
-    return _ENTRY.replace("    return main(argc, argv);", lines + "    return main(argc, argv);")
+    source = _ENTRY.replace("    return main(argc, argv);", lines + "    return main(argc, argv);")
+    if function != "SDL_main":
+        source = (source.replace("int main(int, char **);",
+                                 "int main(int, char **) __attribute__((weak));\n"
+                                 "int SDL_main(int, char **) __attribute__((weak));")
+                  .replace("int SDL_main(int argc, char **argv)", f"int {function}(int argc, char **argv)")
+                  .replace("return main(argc, argv);", "return SDL_main ? SDL_main(argc, argv) : main(argc, argv);"))
+    return source
 
 
 _ENTRY = """#include <stdlib.h>
@@ -193,6 +201,80 @@ void __wrap_SDL_SetWindowSize(SDL_Window *window, int w, int h)
     if (renderer && w > 0 && h > 0) SDL_RenderSetLogicalSize(renderer, w, h);
 }
 """
+_SCREEN3 = """#include <stdbool.h>
+typedef struct SDL_Window SDL_Window;
+typedef struct SDL_Renderer SDL_Renderer;
+typedef union SDL_Event SDL_Event;
+SDL_Window *__real_SDL_CreateWindow(const char *, int, int, unsigned long long);
+SDL_Renderer *__real_SDL_CreateRenderer(SDL_Window *, const char *);
+bool __real_SDL_CreateWindowAndRenderer(const char *, int, int, unsigned long long, SDL_Window **, SDL_Renderer **);
+bool SDL_SetRenderLogicalPresentation(SDL_Renderer *, int, int, int);
+bool SDL_ConvertEventToRenderCoordinates(SDL_Renderer *, SDL_Event *);
+bool SDL_AddEventWatch(bool (*)(void *, SDL_Event *), void *);
+bool SDL_RenderCoordinatesFromWindow(SDL_Renderer *, float, float, float *, float *);
+unsigned __real_SDL_GetMouseState(float *, float *);
+static int width, height;
+static SDL_Renderer *shown;
+
+static bool convert(void *renderer, SDL_Event *event)
+{
+    if (renderer == shown) SDL_ConvertEventToRenderCoordinates(renderer, event);
+    return true;
+}
+
+static void scale(SDL_Renderer *renderer)
+{
+    if (!renderer || width <= 0 || height <= 0) return;
+    shown = renderer;
+    SDL_SetRenderLogicalPresentation(renderer, width, height, 2);
+    SDL_AddEventWatch(convert, renderer);
+}
+
+SDL_Window *__wrap_SDL_CreateWindow(const char *title, int w, int h, unsigned long long flags)
+{
+    width = w;
+    height = h;
+    return __real_SDL_CreateWindow(title, w, h, flags | 1u);
+}
+
+SDL_Renderer *__wrap_SDL_CreateRenderer(SDL_Window *window, const char *name)
+{
+    SDL_Renderer *renderer = __real_SDL_CreateRenderer(window, name);
+    scale(renderer);
+    return renderer;
+}
+
+bool __wrap_SDL_CreateWindowAndRenderer(const char *title, int w, int h, unsigned long long flags,
+                                        SDL_Window **window, SDL_Renderer **renderer)
+{
+    width = w;
+    height = h;
+    bool done = __real_SDL_CreateWindowAndRenderer(title, w, h, flags | 1u, window, renderer);
+    if (done) scale(*renderer);
+    return done;
+}
+
+unsigned __wrap_SDL_GetMouseState(float *x, float *y)
+{
+    float window_x, window_y;
+    unsigned buttons = __real_SDL_GetMouseState(&window_x, &window_y);
+    if (shown) SDL_RenderCoordinatesFromWindow(shown, window_x, window_y, &window_x, &window_y);
+    if (x) *x = window_x;
+    if (y) *y = window_y;
+    return buttons;
+}
+"""
+_SCREEN3_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in
+                       ("CreateWindow", "CreateRenderer", "CreateWindowAndRenderer", "GetMouseState"))
+_SIZES_ITSELF = re.compile(r"\bSDL_(?:SetRenderLogicalPresentation|ConvertEventToRenderCoordinates|SetRenderScale|"
+                           r"GetWindowSize(?:InPixels)?|GetRenderOutputSize|GetCurrentRenderOutputSize)\b")
+
+
+def sizes_itself(source: Path) -> bool:
+    return any(_SIZES_ITSELF.search(path.read_text(errors="replace")) for path in source.rglob("*")
+               if path.suffix.lower() in (".c", ".cc", ".cpp", ".cxx", ".h", ".hpp") and path.is_file())
+
+
 _SCREEN_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in ("CreateWindow", "CreateRenderer", "SetWindowSize", "GetMouseState"))
 
 
@@ -415,7 +497,8 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     identifier = "org.fca." + (identifier if identifier[:1].isalpha() else "app" + identifier)
     package_dir = project / "java" / identifier.replace(".", "/")
     package_dir.mkdir(parents=True)
-    base, overrides, own = "org.libsdl.app.SDLActivity", "", []
+    base, own = "org.libsdl.app.SDLActivity", []
+    overrides = "" if library else '\n    @Override protected String getMainFunction() { return "fca_main"; }\n'
     if library and (activity := project_activity(output / "source")):
         base, own = activity[0], buildable_java(activity[1])
         if base.rpartition(".")[2] not in {path.stem for path in own}:
@@ -439,7 +522,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     (package_dir / "FcaSDLActivity.java").write_text(
         f"package {identifier};\npublic class FcaSDLActivity extends {base} {{{overrides}}}\n")
     (package_dir / "FcaLauncherActivity.java").write_text(
-        launcher_source(identifier, marker))
+        launcher_source(identifier, marker, "SDL3" if "SDL3" in sdl.name else "SDL2"))
 
     stage = output / "stage"
     shutil.rmtree(stage, ignore_errors=True)
@@ -455,7 +538,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 shutil.make_archive(str(assets / "data"), "zip", output / "source/data")
         else:
             objects = []
-            sources = [("fca_entry", entry_source(env)), ("fca_log", _stdio_log_source())]
+            sources = [("fca_entry", entry_source(env, "fca_main")), ("fca_log", _stdio_log_source())]
             wraps = ()
             if "SDL2" in sdl.name:
                 sources.append(("fca_screen", _SCREEN))
@@ -463,6 +546,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 if any(word == "-lGL" or Path(word).name == "libGL.a" for word in words):
                     sources.append(("fca_gl", _GL))
                     wraps += _GL_WRAPS
+            elif "SDL3" in sdl.name and not sizes_itself(output / "source"):
+                sources.append(("fca_screen", _SCREEN3))
+                wraps = _SCREEN3_WRAPS
             for stem, source in sources:
                 (project / f"{stem}.c").write_text(source)
                 objects.append(str(project / f"{stem}.o"))
