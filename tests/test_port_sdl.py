@@ -2,10 +2,12 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from fca.engine.actions import Workspace
+from fca.engine.abi import ARM32
+from fca.engine.actions import Action, Gap, Workspace
 from fca.engine.model import Model
 from fca.engine.pipeline import Project
 from fca.engine.toolchain import Toolchain
@@ -68,3 +70,49 @@ class PortSDLTests(unittest.TestCase):
         assets = args["assets_dir"]
         self.assertEqual({p.relative_to(assets).as_posix(): p.read_text() for p in assets.rglob("*") if p.is_file()},
                          {name: name for name in wanted})
+
+    @patch("fca.engine.pipeline.build_android")
+    @patch("fca.engine.recipes.build")
+    def test_satellite_recipes_feed_diagnostics_link_and_bundle(self, recipe, build):
+        project = self.project
+        self.main.write_text('#include <SDL_image.h>\n#include <SDL2/SDL_mixer.h>\n')
+        names = ("SDL2_image", "SDL2_mixer", "SDL2_ttf")
+        project.model = replace(project.model, libraries=("sdl2", *names))
+        paths = []
+        for name in names:
+            prefix = project.cache / name.lower()
+            headers = prefix / "include/SDL2"
+            headers.mkdir(parents=True)
+            (headers / (name.replace("SDL2", "SDL") + ".h")).touch()
+            paths.append(prefix / "lib" / f"lib{name}.so")
+        recipe.side_effect = lambda name, sysroot, configuration: project.cache / name
+        actions = ()
+        for gap in (Gap("missing_header", "SDL_image.h", "main.c"),
+                    Gap("missing_header", "SDL2/SDL_mixer.h", "main.c"),
+                    Gap("missing_library", "SDL2_ttf.lib")):
+            action, = project.propose(gap, actions)
+            actions += (Action.from_json(action.to_json()),)
+        self.assertFalse(project.evaluate(actions).gaps)
+        self.assertEqual({call.args[0] for call in recipe.call_args_list}, {name.lower() for name in names})
+        args = build.call_args.kwargs
+        self.assertEqual(args["bundle"], tuple(paths))
+        self.assertEqual(args["extra_libs"], tuple(map(str, paths)))
+        for name in names:
+            headers = project.cache / name.lower() / "include/SDL2"
+            self.assertIn(headers, args["extra_includes"])
+            self.assertIn(f"-I{headers}", project.compiler.check.call_args.args[-1])
+            header = name.replace("SDL2", "SDL") + ".h"
+            self.assertTrue((project.output / "generated/SDL2" / header).samefile(headers / header))
+
+    def test_satellite_symbol_and_recipe_limits(self):
+        self.main.touch()
+        for symbol, name in (("IMG_Load", "sdl2_image"), ("Mix_PlayMusic", "sdl2_mixer"), ("TTF_Init", "sdl2_ttf")):
+            action, = self.project.propose(Gap("undefined_symbol", symbol), ())
+            self.assertEqual(action.values("sdl_recipe"), [name])
+        with self.assertRaisesRegex(ValueError, "setting not allowed"):
+            self.project.flags((Action("bad", (), 1, settings=(("sdl_recipe", "sdl3_image"),)),))
+        self.assertFalse(self.project.propose(Gap("missing_header", "SDL3/SDL_image.h"), ()))
+        self.project.toolchain = replace(self.project.toolchain, abi=ARM32)
+        self.assertFalse(self.project.propose(Gap("missing_header", "SDL_image.h"), ()))
+        with self.assertRaisesRegex(ValueError, "arm64"):
+            self.project.flags((action,))

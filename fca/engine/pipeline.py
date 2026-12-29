@@ -28,7 +28,9 @@ _SDL_LITERAL = re.compile(
 )
 _SDL_TEXTURE = re.compile(r"\bIMG_LoadTexture\s*\(\s*[^,;]+,\s*" + _LITERAL.pattern)
 _FORCED_HEADERS = {"fca_msvc_crt.h", "fca_scope_exit.h"}
+_SATELLITES = {"sdl2_image": "IMG_", "sdl2_mixer": "Mix_", "sdl2_ttf": "TTF_"}
 _SETTINGS = {
+    "sdl_recipe": "|".join(_SATELLITES),
     "ldflag": r"-Wl,--no-dependent-libraries",
     "cwd": r"app",
     "define": r"[A-Za-z_]\w*(=[\w ]*)?",
@@ -88,6 +90,16 @@ class Project:
             if key == "asset" and not _inside(self.workspace.root, self.workspace.root / value.split("=", 1)[0]):
                 raise ValueError(f"asset outside the source: {value}")
 
+    def satellites(self, actions) -> dict[str, Path]:
+        names = _values(actions, "sdl_recipe")
+        if not names:
+            return {}
+        if self.toolchain.abi != ARM64:
+            raise ValueError("SDL2 satellite recipes require arm64-v8a")
+        from fca.engine import native, recipes
+
+        return {name: recipes.build(name, self.toolchain.sysroot, native.Configuration) for name in names}
+
     def archives(self, actions) -> list[str]:
         paths = []
         for entry in _values(actions, "archive"):
@@ -143,6 +155,7 @@ class Project:
         includes = [generated]
         if _values(actions, "compat_include"):
             includes.append(rules.COMPAT / "include")
+        includes.extend(prefix / "include/SDL2" for prefix in self.satellites(actions).values())
         core, *other = self.toolchain.include_dirs
         project_dirs = (self.workspace.root / item for item in self.model.include_dirs)
         _sdl_header_alias(generated / "SDL2", (core, *includes, *project_dirs, *other))
@@ -197,9 +210,11 @@ class Project:
             if finding["rule"] == "path-literal":
                 gap = Gap("path_literal", finding["old"], finding["file"], finding["line"], "Windows path separator")
                 gaps.setdefault(gap.ident, gap)
+        provided = {p for action in actions for p in action.provides}
+        builtins = rules.DEFAULT_WINDOWS_LIBRARIES | {"sdl2", "sdl2main", "sdl2_gfx"}
         for name in self.model.libraries:
             clean = rules.library_name(name)
-            if clean not in rules.DEFAULT_WINDOWS_LIBRARIES and f"library:{clean}" not in {p for a in actions for p in a.provides}:
+            if clean not in builtins and f"library:{clean}" not in provided:
                 gap = Gap("missing_library", clean, message=f"the project links {clean}")
                 gaps.setdefault(gap.ident, gap)
         file_api = self.uses_file_api()
@@ -225,6 +240,8 @@ class Project:
         shutil.rmtree(build, ignore_errors=True)
         defines, includes, cflags = self.flags(actions)
         root = self.workspace.root
+        bundle = tuple(prefix / "lib" / f"libSDL2_{name.removeprefix('sdl2_')}.so"
+                       for name, prefix in self.satellites(actions).items())
         assets_dir = None
         if _values(actions, "cwd"):
             assets_dir = self.output / "assets"
@@ -244,6 +261,7 @@ class Project:
             self.apk = build_android(
                 root, arch=self.toolchain.abi, output=build, win32_shim=self.toolchain.shim, sources=self.model.sources,
                 program=re.sub(r"[^A-Za-z0-9_]", "_", self.model.name), defines=tuple(defines),
+                extra_libs=tuple(map(str, bundle)), bundle=bundle,
                 extra_includes=(*includes, *(root / item for item in self.model.include_dirs)),
                 extra_cflags=tuple(cflags), extra_ldflags=(*_values(actions, "ldflag"), *self.archives(actions)),
                 ignore_unmapped_keys=True, orientation="sensorLandscape",
@@ -267,7 +285,17 @@ class Project:
         self.workspace.materialize(actions)
         root = self.workspace.root
         if gap.kind == "missing_header":
-            return rules.missing_header(gap, root, self.model.include_dirs, self.toolchain.shim / "include")
+            local = rules.missing_header(gap, root, self.model.include_dirs, self.toolchain.shim / "include")
+            if local:
+                return local
+        if self.toolchain.abi == ARM64:
+            for name, symbol in _SATELLITES.items():
+                header = f"SDL_{name.removeprefix('sdl2_')}.h"
+                if ((gap.kind == "missing_header" and gap.key in (header, f"SDL2/{header}"))
+                        or (gap.kind == "missing_library" and rules.library_name(gap.key) == name)
+                        or (gap.kind == "undefined_symbol" and gap.key.startswith(symbol))):
+                    return [Action("sdl-recipe", (f"library:{name}",), 2, settings=(("sdl_recipe", name),),
+                                   note=f"{name} from the Android dependency recipes")]
         if gap.kind == "undeclared":
             return rules.undeclared(gap)
         if gap.kind in ("seh", "path_literal"):
