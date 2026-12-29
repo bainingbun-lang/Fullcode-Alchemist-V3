@@ -30,6 +30,8 @@ class Screen:
         pygame.display.init()
         pygame.font.init()
         self.window = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        pygame.key.stop_text_input()
+        self.typing = None
         self.keys = []
         self.held = None
         self.pointer = False
@@ -42,6 +44,18 @@ class Screen:
         width, height = self.window.get_size()
         self.scale = min(width / self.size[0], height / self.size[1])
         self.origin = (int((width - self.size[0] * self.scale) / 2), int((height - self.size[1] * self.scale) / 2))
+
+    def type_at(self, bottom):
+        """Shows the keyboard with the line being edited above it, or hides it when bottom is None."""
+        if (bottom is None) != (self.typing is None):
+            (pygame.key.stop_text_input if bottom is None else pygame.key.start_text_input)()
+        self.typing = bottom
+        self.fit(self.size)
+        if bottom is not None:
+            limit = self.window.get_height() * 0.4
+            over = self.origin[1] + bottom * self.scale - limit
+            if over > 0:
+                self.origin = (self.origin[0], int(self.origin[1] - over))
 
     def set_keys(self, keys):
         self.keys = list(dict.fromkeys(keys))[:10]

@@ -366,8 +366,7 @@ class Misc:
 
     def focus_set(self):
         _root.focus = self
-        if isinstance(self, Entry):
-            pygame.key.start_text_input()
+        self._changed()
 
     focus = focus_force = focus_set
 
@@ -1484,6 +1483,9 @@ class Tk(Misc, Wm):
         if self.surface is None or self.surface.get_size() != self.rect.size:
             self.surface = pygame.Surface(self.rect.size)
         screen.fit(self.rect.size)
+        focus = self.focus
+        editing = isinstance(focus, Entry) and not getattr(focus, "destroyed", False) and self.dialog is None
+        screen.type_at(focus.rect.bottom if editing else None)
         screen.set_keys(self._keys())
         self.surface.set_clip(None)
         self.surface.fill(self._background() or (217, 217, 217))
@@ -1600,12 +1602,17 @@ class Tk(Misc, Wm):
                 if text:
                     self.focus.delete(len(text) - 1)
             self._key("Key" if kind == "keydown" else "KeyRelease", name, char)
+            if kind == "keydown" and name == "return" and isinstance(self.focus, Entry):
+                self.focus = None
+                self.dirty = True
         elif kind in ("down", "up", "motion"):
             x, y = values[0], values[1]
             self.pointer = (x, y)
             if kind == "down":
                 self._layout()
                 self.pressed = self._at((x, y))
+                if isinstance(self.focus, Entry) and not isinstance(self.pressed, Entry):
+                    self.focus = None
                 self.dirty = True
             widget = self.pressed or self._at((x, y))
             if self.grab and not str(widget).startswith(str(self.grab)):
