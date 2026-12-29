@@ -199,7 +199,7 @@ def package(root: Path, output: Path, jobs: int) -> Path:
         headers = [library, glue]
         if index >= len(runtime):
             headers.extend([aliases, *includes, *wrapper])
-        run("clang++" if cpp else "clang", *flags, "-std=gnu++17" if cpp else "-std=gnu11",
+        run("clang++" if cpp else "clang", *flags, "-std=gnu++17" if cpp else "-std=gnu11", *(["-fno-strict-return"] if cpp else []),
             "-fPIC", "-O2", f"-DFCA_DEPTH={depth}", *(keypad if source == _KEYS else []), "-DPLATFORM_ANDROID", "-DGRAPHICS_API_OPENGL_ES2",
             *(f"-I{folder}" for folder in headers), "-c", source, "-o", obj)
         return obj

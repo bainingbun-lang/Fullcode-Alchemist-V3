@@ -79,6 +79,11 @@ class AllegroTests(unittest.TestCase):
         (self.source / "src/main.cpp").write_text(_GAME)
         (self.source / "src/draw.cpp").write_text(_DRAW)
 
+    def test_desktop_cpp_without_return_is_not_miscompiled(self):
+        engine = Path(allegro.__file__).parent
+        for path in ("compat/fca_android.toolchain.cmake", "compat/sfml.cmake", "raylib.py"):
+            self.assertIn("-fno-strict-return", (engine / path).read_text(), path)
+
     def test_route(self):
         self.assertEqual(choose(self.source), "allegro")
         for p in self.source.glob("src/*"):

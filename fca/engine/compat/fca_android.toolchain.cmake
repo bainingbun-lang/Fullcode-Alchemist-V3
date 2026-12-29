@@ -39,7 +39,7 @@ set(CMAKE_SYSROOT "${FCA_SYSROOT}")
 
 set(_fca_bionic "-isystem ${CMAKE_CURRENT_LIST_DIR}/bionic -include ${CMAKE_CURRENT_LIST_DIR}/bionic/fca_bionic.h")
 set(CMAKE_C_FLAGS_INIT "${_fca_bionic} -UBUILD_APPIMAGE ${FCA_APP_FLAGS}")
-set(CMAKE_CXX_FLAGS_INIT "${_fca_bionic} -UBUILD_APPIMAGE ${FCA_APP_FLAGS}")
+set(CMAKE_CXX_FLAGS_INIT "${_fca_bionic} -fno-strict-return -UBUILD_APPIMAGE ${FCA_APP_FLAGS}")
 
 file(GLOB _fca_unwind "${FCA_SYSROOT}/../lib/clang/*/lib/linux/${FCA_ARCH}/libunwind.a")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "--unwindlib=none ${_fca_unwind} -L${FCA_LIBRARIES}")
