@@ -400,7 +400,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
             if "SDL2" in sdl.name:
                 sources.append(("fca_screen", _SCREEN))
                 wraps = _SCREEN_WRAPS
-                if any(Path(word).name == "libGL.a" for word in words):
+                if any(word == "-lGL" or Path(word).name == "libGL.a" for word in words):
                     sources.append(("fca_gl", _GL))
                     wraps += _GL_WRAPS
             for stem, source in sources:

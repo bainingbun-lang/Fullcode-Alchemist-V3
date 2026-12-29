@@ -45,6 +45,7 @@ final class FcaTouchPad extends View {
     private float stickX, stickY, stickRadius, knobX, knobY;
     private int stickPointer = -1;
     private int topCount;
+    private boolean stick = true;
 
     FcaTouchPad(Context context, View target) {
         super(context);
@@ -55,6 +56,7 @@ final class FcaTouchPad extends View {
             JSONObject layout = new JSONObject(new String(data, StandardCharsets.UTF_8));
             add(layout.optJSONArray("buttons"), false);
             add(layout.optJSONArray("top"), true);
+            stick = layout.optBoolean("stick", true); // false for games played with the pointer
         } catch (IOException | JSONException e) {
             throw new IllegalStateException("bad fca-touch.json", e);
         }
@@ -74,7 +76,7 @@ final class FcaTouchPad extends View {
         float u = height / 10f;
         stickX = knobX = 2.2f * u;
         stickY = knobY = height - 2.4f * u;
-        stickRadius = 1.7f * u;
+        stickRadius = stick ? 1.7f * u : 0;
         // distance from the right and bottom edges, and radius
         float[][] slots = {{1.3f, 1.8f, 1.05f}, {3.2f, 2.7f, 0.95f}, {3.0f, 4.8f, 0.7f}, {1.3f, 4.3f, 0.7f},
                 {3.0f, 6.5f, 0.6f}, {1.3f, 6.0f, 0.6f}};
@@ -97,6 +99,14 @@ final class FcaTouchPad extends View {
     @Override
     public boolean onTouchEvent(MotionEvent event) {
         Set<Integer> now = new HashSet<>();
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+            // a touch that starts away from every control belongs to the game under the pad
+            press(event.getX(), event.getY(), now);
+            if (now.isEmpty() && Math.hypot(event.getX() - stickX, event.getY() - stickY) >= stickRadius * 1.8f) {
+                return false;
+            }
+            now.clear();
+        }
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
             int i = event.getActionIndex();
@@ -168,12 +178,14 @@ final class FcaTouchPad extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        circle(canvas, stickX, stickY, stickRadius, "", false);
-        arrow(canvas, 0, -1, held.contains(KeyEvent.KEYCODE_DPAD_UP));
-        arrow(canvas, 0, 1, held.contains(KeyEvent.KEYCODE_DPAD_DOWN));
-        arrow(canvas, -1, 0, held.contains(KeyEvent.KEYCODE_DPAD_LEFT));
-        arrow(canvas, 1, 0, held.contains(KeyEvent.KEYCODE_DPAD_RIGHT));
-        circle(canvas, knobX, knobY, stickRadius * 0.4f, "", stickPointer >= 0);
+        if (stick) {
+            circle(canvas, stickX, stickY, stickRadius, "", false);
+            arrow(canvas, 0, -1, held.contains(KeyEvent.KEYCODE_DPAD_UP));
+            arrow(canvas, 0, 1, held.contains(KeyEvent.KEYCODE_DPAD_DOWN));
+            arrow(canvas, -1, 0, held.contains(KeyEvent.KEYCODE_DPAD_LEFT));
+            arrow(canvas, 1, 0, held.contains(KeyEvent.KEYCODE_DPAD_RIGHT));
+            circle(canvas, knobX, knobY, stickRadius * 0.4f, "", stickPointer >= 0);
+        }
         for (Button b : buttons) {
             circle(canvas, b.x, b.y, b.radius, b.label, held.contains(b.key));
         }
