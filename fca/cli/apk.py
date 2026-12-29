@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import jme, profiles, raylib, sdlproject, sfml, terminal
+from fca.engine import jme, profiles, raylib, rustapk, sdlproject, sfml, terminal
 from fca.engine.native import survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -34,6 +34,7 @@ def add_apk(commands) -> None:
                       help="SDL only: on first start ask for the game's folder, recognised by this file")
     make.add_argument("--data", type=Path, action="append", default=[],
                       help="SDL only: folder copied into the folder the game starts in")
+    make.add_argument("--arg", action="append", default=[], help="Rust SDL2 only: argument given to the program")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
 
@@ -49,6 +50,8 @@ def choose(source: Path) -> str:
         return engine["engine"]
     if any((source / name).is_file() for name in _GRADLE):
         return "gradle"
+    if rustapk.project_root(source):
+        return "rust"
     if sfml.matches(source):
         return "sfml"
     if _contains(source, "pom.xml", r"org\.jmonkeyengine"):
@@ -80,7 +83,7 @@ def jme_application(source: Path) -> str:
 
 
 def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=(), touch=None,
-             env=(), marker=None, data=()) -> Path:
+             env=(), marker=None, data=(), arguments=()) -> Path:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
@@ -88,10 +91,15 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError("--output must be outside the source")
     route = choose(source)
     print(f"route: {route}")
-    if route in ("gradle", "survey", "profile", "sfml") and not trust:
+    if route in ("gradle", "survey", "profile", "sfml", "rust") and not trust:
         raise ValueError("this project runs its own build scripts: pass --trust")
     if defines and route != "survey":
         raise ValueError(f"--define only applies to CMake projects with SDL3 or Qt, not to the {route} route")
+    if arguments and route != "rust":
+        raise ValueError(f"--arg only applies to Rust SDL2 projects, not to the {route} route")
+    if route == "rust":
+        return rustapk.package(source, output, jobs, data=tuple(Path(folder).resolve() for folder in data),
+                               env=tuple(env), touch=touch, marker=marker, arguments=tuple(arguments))
     if route == "terminal":
         return terminal.build(source, output, jobs, data, env, touch, marker)
     if route == "sdl":
@@ -160,5 +168,5 @@ def run_apk(args) -> int:
     print(make_apk(args.source, args.output, trust=args.trust, online=args.online, jobs=args.jobs,
                    engine_version=args.engine_version, defines=args.define, touch=args.touch,
                    env=args.env, marker=args.import_data,
-                   data=args.data))
+                   data=args.data, arguments=args.arg))
     return 0
