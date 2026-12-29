@@ -116,7 +116,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     if route == "terminal":
         return terminal.build(source, output, jobs, data, env, touch, marker)
     if route == "sdl":
-        return sdlproject.package(source, output, jobs, touch=touch, env=tuple(env), marker=marker,
+        return sdlproject.package(source, output, jobs, trust=trust, touch=touch, env=tuple(env), marker=marker,
                                   data=tuple(Path(folder).resolve() for folder in data))
     if route == "allegro":
         return allegro.build(source, output, jobs=jobs, touch=touch, env=env, marker=marker, data=data)
@@ -160,7 +160,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         return jme.package(source, output, application=jme_application(source))
     if route == "survey":
         try:
-            report = survey(source, output, jobs=jobs, apk=True, defines=tuple(defines), touch=touch,
+            report = survey(source, output, submodule_source=source, jobs=jobs, apk=True, defines=tuple(defines), touch=touch,
                             env=tuple(env), marker=marker,
                             data=tuple(Path(folder).resolve() for folder in data))
             if report.get("apk"):

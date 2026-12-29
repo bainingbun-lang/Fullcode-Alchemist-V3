@@ -1,6 +1,7 @@
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from fca.cli import apk
@@ -69,6 +70,35 @@ class Depends(unittest.TestCase):
         self.assertEqual(depends._url("../c.git", "https://github.com/a/b.git"), "https://github.com/a/c")
         for bad in ("file:///etc", "/srv/repo", "ext::sh -c id", "http://example.org/x", "-oProxyCommand=x"):
             self.assertIsNone(depends._url(bad, ""), bad)
+
+    def test_relative_urls_cannot_change_the_host(self):
+        for path in ("../../../other/repo", "../../../../../../repo", "/absolute/path"):
+            self.assertIsNone(depends._url(path, "https://example.org/a/b.git"))
+
+    def test_nested_relative_submodule_uses_parent_url_and_detects_cycles(self):
+        self.write(".gitmodules", '[submodule "a"]\npath = a\nurl = https://example.org/a/b.git\n')
+        fetched = []
+
+        def git(*args, cwd):
+            if args[0] == "fetch":
+                fetched.append(args[-2])
+            elif args[0] == "checkout":
+                child = "c" if cwd.name == "a" else "b"
+                (cwd / ".gitmodules").write_text(f'[submodule "s"]\npath = s\nurl = ../{child}.git\n')
+            return subprocess.CompletedProcess(args, 0, stdout="", stderr="")
+
+        with patch.object(depends, "_git", side_effect=git), self.assertRaisesRegex(ValueError, "cyclic"):
+            depends.submodules(self.root, self.root)
+        self.assertEqual(fetched, ["https://example.org/a/b.git", "https://example.org/a/c"])
+
+    def test_sdl_submodules_require_trust_and_keep_original_repository(self):
+        self.write("src/main.c", "#include <SDL.h>\nint main(void) { SDL_Init(SDL_INIT_VIDEO); return 0; }\n")
+        self.write("src/.gitmodules", '[submodule "a"]\npath = a\nurl = https://example.org/a/b.git\n')
+        source = self.root / "src"
+        with patch("fca.engine.native.survey", return_value={"apk": "ok.apk"}) as survey:
+            for trust in (False, True):
+                apk.make_apk(source, self.root / "out", trust=trust)
+                self.assertEqual(survey.call_args.kwargs["submodule_source"], source if trust else None)
 
     def test_a_filled_submodule_is_left_alone(self):
         self.write(".gitmodules", '[submodule "a"]\n\tpath = extern/a\n\turl = https://example.invalid/a.git\n')

@@ -242,7 +242,7 @@ def cmake_lists(info: dict, project: Path, generated: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def package(source: Path, output: Path, jobs: int, *, touch: Path | None = None, env: tuple[str, ...] = (),
+def package(source: Path, output: Path, jobs: int, *, trust: bool = False, touch: Path | None = None, env: tuple[str, ...] = (),
             marker: str | None = None, data: tuple[Path, ...] = ()) -> Path:
     from fca.engine.native import survey
 
@@ -275,7 +275,7 @@ def package(source: Path, output: Path, jobs: int, *, touch: Path | None = None,
         touch = output / "touch.json"
         touch.write_text(json.dumps(layout, indent=2) + "\n")
     report = survey(project, output, jobs=jobs, apk=True, touch=touch, env=env, marker=marker,
-                    data=(assets, *data))
+                    data=(assets, *data), submodule_source=source if trust else None)
     if not report.get("apk"):
         raise ValueError(f"no APK: CMake did not configure, see {output / 'survey.json'}")
     return Path(report["apk"])

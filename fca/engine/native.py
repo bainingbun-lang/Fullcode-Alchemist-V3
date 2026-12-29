@@ -389,12 +389,12 @@ def provide_declared(configuration: Configuration) -> None:
 
 def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: tuple[str, ...] = (), jobs: int = 2,
            resume: bool = False, apk: bool = False, data: tuple[Path, ...] = (), touch: Path | None = None,
-           env: tuple[str, ...] = (), marker: str | None = None) -> dict:
+           env: tuple[str, ...] = (), marker: str | None = None, submodule_source: Path | None = None) -> dict:
     source, output = Path(source).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    original = source
     source, transforms = prepare_source(source, output)
-    transforms += depends.submodules(source, original)
+    if submodule_source is not None:
+        transforms += depends.submodules(source, submodule_source)
     sysroot = sysroot or ndk_sysroot()
     # one cache for every build directory, keyed by relative paths
     os.environ.setdefault("CCACHE_BASEDIR", str(output))

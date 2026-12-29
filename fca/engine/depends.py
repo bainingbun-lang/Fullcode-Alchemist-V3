@@ -139,12 +139,14 @@ def shim_glfw(source: Path, shim: Path, headers: Path) -> list[str]:
 
 
 def _url(value: str, base: str) -> str | None:
-    if value.startswith((".", "/")):
+    if value.startswith(("./", "../")):
         if not base:
             return None
         parts = base.removesuffix(".git").split("/")
         for piece in value.removesuffix(".git").split("/"):
             if piece == "..":
+                if len(parts) <= 3:
+                    return None
                 parts.pop()
             elif piece != ".":
                 parts.append(piece)
@@ -167,29 +169,38 @@ def _recorded(original: Path, path: str) -> str | None:
     return found[1] if found else None
 
 
-def submodules(copy: Path, original: Path) -> list[str]:
+def submodules(copy: Path, original: Path, *, origin: str | None = None,
+               ancestors: tuple[tuple[str, str], ...] = ()) -> list[str]:
     listing = copy / ".gitmodules"
     if not listing.is_file() or listing.is_symlink():
         return []
-    origin = _git("config", "--get", "remote.origin.url", cwd=original).stdout.strip()
+    if origin is None:
+        origin = _git("config", "--get", "remote.origin.url", cwd=original).stdout.strip()
     done = []
     for block in re.split(r"^\s*\[submodule[^\]]*\]\s*$", listing.read_text(errors="replace"), flags=re.M)[1:]:
         entry = dict(re.findall(r"^\s*(path|url|branch)\s*=\s*(.+?)\s*$", block, re.M))
         path, url = entry.get("path", ""), _url(entry.get("url", ""), _url(origin, "") or "")
+        if Path(path).is_absolute() or set(Path(path).parts) & {".git", ".."}:
+            continue
         target = (copy / path).resolve()
         if not path or not url or not target.is_relative_to(copy.resolve()) or target == copy.resolve():
             continue
         if target.is_dir() and any(item.name != ".git" for item in target.iterdir()):
             continue
         commit = _recorded(original, path)
-        target.mkdir(parents=True, exist_ok=True)
         branch = entry.get("branch", "")
         branch = branch if re.fullmatch(r"[\w./-]+", branch) and not branch.startswith("-") and branch != "." else "HEAD"
-        _git("init", "-q", cwd=target)
+        key = (url.removesuffix(".git"), commit or branch)
+        if key in ancestors or len(ancestors) >= 8:
+            raise ValueError(f"cyclic or too deeply nested submodule: {path}")
+        target.mkdir(parents=True, exist_ok=True)
+        if _git("init", "-q", cwd=target).returncode:
+            raise ValueError(f"cannot initialize the submodule {path}")
         fetched = _git("fetch", "-q", "--depth", "1", url, commit or branch, cwd=target)
         if fetched.returncode or _git("checkout", "-q", "FETCH_HEAD", cwd=target).returncode:
             raise ValueError(f"cannot download the submodule {path} from {url}: {fetched.stderr[-300:]}")
         head = _git("rev-parse", "HEAD", cwd=target).stdout.strip()
         done.append(f"submodule:{path}@{head[:12]}{'' if commit else ' (not recorded in the source: ' + branch + ')'}")
-        done += [item.replace("submodule:", f"submodule:{path}/") for item in submodules(target, target)]
+        done += [item.replace("submodule:", f"submodule:{path}/") for item in
+                 submodules(target, target, origin=url, ancestors=(*ancestors, key))]
     return done
