@@ -103,11 +103,8 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
         unpack_data(game)
         extra = Path(temporary) / "site"
         shutil.copytree(SHIMS, extra, ignore=shutil.ignore_patterns("__pycache__"))
-        for module in third_party(game):
-            if module in pyrt.WHEELS:
-                print(f"adding {', '.join(pyrt.wheel(module, extra))}")
-            else:
-                print(f"warning: {module} is not available for Android; the app will fail if it needs it")
+        for module in pyrt.dependencies(third_party(game), extra, Path(ndk).resolve(), jobs):
+            print(f"adding {module}")
         sysroot = Path(ndk).resolve() / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
         return pygame.package(game, runtime.folder, runtime.sdl_library, runtime.sdl_include, runtime.sdl_java, sysroot,
                               jar, apk, name=name, entry=entry, python_include=runtime.python_include,

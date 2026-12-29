@@ -16,6 +16,9 @@ API = 24
 _PYPI = "https://files.pythonhosted.org/packages/"
 _SDL = "https://github.com/libsdl-org/"
 ARCHIVES = {
+    "pydantic_core": (_PYPI + "71/70/23b021c950c2addd24ec408e9ab05d59b035b39d97cdc1130e1bce647bb6/"
+                      "pydantic_core-2.41.5.tar.gz",
+                      "08daa51ea16ad373ffd5e7606252cc32f07bc72b28284b6bc9c6df804816476e"),
     "python": ("https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz",
                "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4"),
     "pygame": ("https://files.pythonhosted.org/packages/source/p/pygame-ce/pygame_ce-2.5.9.tar.gz",
@@ -32,6 +35,13 @@ ARCHIVES = {
                  "32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc"),
 }
 WHEELS = {
+    "pydantic": (_PYPI + "5a/87/b70ad306ebb6f9b585f114d0ac2137d792b48be34d732d60e597c2f8465a/"
+                 "pydantic-2.12.5-py3-none-any.whl",
+                 "e561593fccf61e8a20fc46dfc2dfe075b8be7d0188df33f221ad1f0139180f9d",
+                 ("pydantic_core", "annotated_types", "typing_inspection")),
+    "typing_inspection": (_PYPI + "dc/9b/47798a6c91d8bdb567fe2698fe81e0c6b7cb7ef4d13da4114b41d239f65d/"
+                          "typing_inspection-0.4.2-py3-none-any.whl",
+                          "4ed1cacbdc298c220f1bd249ed5287caa16f34d44ef4e9c3d0cbad5b521545e7", ("typing_extensions",)),
     "annotated_types": (_PYPI + "78/b6/6307fbef88d9b5ee7421e68d78a9f162e0da4900bc5f5793f6d3d0e34fb8/"
                         "annotated_types-0.7.0-py3-none-any.whl",
                         "1f02e8b43a8fbbc3f3e0d4f0f4bfc8131bcb4eebe8849b8e5c773f3a1c582a53", ()),
@@ -196,8 +206,51 @@ def _pygame(source: Path, target: Path, prefix: Path, python_include: Path, libs
             "-Wl,--no-undefined")
 
 
-def wheel(name: str, folder: Path) -> list[str]:
-    url, digest, needs = WHEELS[name]
-    with zipfile.ZipFile(fetch(url, digest, cache() / "downloads")) as archive:
-        archive.extractall(folder)
-    return [name, *(item for need in needs for item in wheel(need, folder))]
+def _pydantic_core(folder: Path, ndk: Path, jobs: int) -> None:
+    from fca.engine import rustapk
+    root = cache().resolve()
+    source = _source("pydantic_core", root)
+    target = root / "build" / source.name
+    target.mkdir(parents=True, exist_ok=True)
+    config = target / "pyo3.txt"
+    settings = (f"implementation=CPython\nversion={PYTHON_VERSION}\nshared=true\n"
+                f"lib_name=python{PYTHON_VERSION}\nlib_dir={root / 'runtime/libs'}\npointer_width=64\n")
+    if not config.is_file() or config.read_text() != settings:
+        config.write_text(settings)
+    cargo = rustapk._tool("cargo")
+    sysroot = ndk / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
+    env = rustapk._environment(cargo, sysroot, target, api=API)
+    env.update(PYO3_CONFIG_FILE=str(config), CARGO_PROFILE_RELEASE_LTO="off", CARGO_PROFILE_RELEASE_CODEGEN_UNITS="16")
+    with (target / "build.log").open("w") as log:
+        command = [cargo, "build", "--locked", "--release", "--target", rustapk.TARGET, "--lib", "-j", str(jobs)]
+        if subprocess.run(command, cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT).returncode:
+            raise ValueError(f"cannot build pydantic_core, see {log.name}")
+    package = folder / "pydantic_core"
+    shutil.copytree(source / "python" / "pydantic_core", package)
+    shutil.copy2(target / rustapk.TARGET / "release/lib_pydantic_core.so", package / "_pydantic_core.so")
+    shutil.copy2(source / "LICENSE", package / "LICENSE")
+
+
+def dependencies(names, folder: Path, ndk: Path, jobs: int) -> list[str]:
+    installed = []
+
+    def install(name):
+        if name in installed:
+            return
+        installed.append(name)
+        if name == "pydantic_core":
+            _pydantic_core(folder, ndk, jobs)
+            install("typing_extensions")
+        else:
+            url, digest, needs = WHEELS[name]
+            with zipfile.ZipFile(fetch(url, digest, cache() / "downloads")) as archive:
+                archive.extractall(folder)
+            for need in needs:
+                install(need)
+
+    for name in names:
+        if name in WHEELS or name == "pydantic_core":
+            install(name)
+        else:
+            print(f"warning: {name} is not available for Android; the app will fail if it needs it")
+    return installed

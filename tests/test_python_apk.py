@@ -3,6 +3,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 from pathlib import Path
 
@@ -78,6 +79,49 @@ class PythonApkTests(unittest.TestCase):
         pythonapk.unpack_data(source)
         self.assertTrue((source / "img/a.gif").is_file())
         self.assertFalse((source / "__MACOSX").exists())
+
+    def test_installs_transitive_python_dependencies_once(self):
+        wheel = self.root / "module.whl"
+        with zipfile.ZipFile(wheel, "w") as archive:
+            archive.writestr("helper.py", "")
+        with patch.object(pyrt, "fetch", return_value=wheel) as fetched, patch.object(pyrt, "_pydantic_core") as core:
+            modules = pyrt.dependencies(["pydantic", "typing_extensions", "pydantic_core"],
+                                        self.root / "site", self.root / "ndk", 3)
+        self.assertCountEqual(modules, ["pydantic", "pydantic_core", "annotated_types", "typing_inspection",
+                                        "typing_extensions"])
+        self.assertEqual(fetched.call_count, 4)
+        core.assert_called_once_with(self.root / "site", self.root / "ndk", 3)
+
+    def test_tk_widgets_resolve_image_names(self):
+        script = f"""
+import sys
+from unittest.mock import MagicMock
+sys.modules["pygame"] = MagicMock()
+sys.path.insert(0, {str(pythonapk.SHIMS)!r})
+import tkinter as tk
+tk._screen = object()
+surface = MagicMock()
+surface.get_width.return_value = 48
+surface.get_height.return_value = 16
+photo = tk.PhotoImage(surface=surface)
+assert tk._image(str(photo)) is photo
+other = tk.PhotoImage(name="icon", surface=surface)
+assert str(other) == "icon"
+button = tk.Button.__new__(tk.Button)
+button.options = {{"image": str(photo), "bd": 0}}
+assert button._content() == (48, 16)
+item = MagicMock(kind="image", options={{"image": "icon"}})
+assert tk.Canvas._picture(None, item) is surface
+del other
+try:
+    tk._image("icon")
+except tk.TclError:
+    pass
+else:
+    raise AssertionError("image name survived its owner")
+"""
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_downloads_are_pinned(self):
         for url, digest in (*pyrt.ARCHIVES.values(), *((u, d) for u, d, _ in pyrt.WHEELS.values())):

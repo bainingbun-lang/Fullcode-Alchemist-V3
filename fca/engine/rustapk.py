@@ -130,12 +130,12 @@ def _tool(name: str) -> str:
     return found
 
 
-def _environment(cargo: str, sysroot: Path, target: Path) -> dict[str, str]:
+def _environment(cargo: str, sysroot: Path, target: Path, api: int = 28) -> dict[str, str]:
     tools = sysroot.parent / "bin"
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join((str(Path(cargo).parent), env.get("PATH", "")))
     env.setdefault("RUSTUP_TOOLCHAIN", "stable")
-    clang, clangxx = tools / f"{TARGET}28-clang", tools / f"{TARGET}28-clang++"
+    clang, clangxx = tools / f"{TARGET}{api}-clang", tools / f"{TARGET}{api}-clang++"
     if not clang.is_file():
         raise ValueError(f"NDK compiler not found: {clang}")
     variable = TARGET.replace("-", "_")

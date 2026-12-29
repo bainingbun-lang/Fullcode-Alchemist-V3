@@ -5,6 +5,7 @@ import sys
 import time
 import heapq
 import itertools
+import weakref
 
 import pygame
 
@@ -726,7 +727,7 @@ class Label(Widget):
         padx = 2 * _pixels(self.options.get("padx", 9 if self.button else 1))
         pady = 2 * _pixels(self.options.get("pady", 3 if self.button else 1))
         width, height = _pixels(self.options.get("width", 0)), _pixels(self.options.get("height", 0))
-        image = self.options.get("image")
+        image = _image(self.options.get("image"))
         if image:
             w, h = image.width(), image.height()
             return (max(width, w) + border, max(height, h) + border)
@@ -740,7 +741,7 @@ class Label(Widget):
         if self.button and _root.pressed is self:
             color = _color(self.options.get("activebackground"), tuple(c * 3 // 4 for c in color))
         surface.fill(color, self.rect)
-        image = self.options.get("image")
+        image = _image(self.options.get("image"))
         content = image.surface if image else self._surface()
         anchor = self.options.get("anchor", "center")
         x = self.rect.x + 3 if "w" in anchor else self.rect.right - 3 - content.get_width() if "e" in anchor and anchor != "center" else self.rect.centerx - content.get_width() // 2
@@ -1295,7 +1296,7 @@ class Canvas(Widget):
     def _picture(self, item):
         options = item.options
         if item.kind == "image":
-            image = options.get("image")
+            image = _image(options.get("image"))
             return image.surface if image else None
         if item.kind == "text":
             color = _color(options.get("fill"), (0, 0, 0))
@@ -1777,6 +1778,19 @@ class BooleanVar(Variable):
         return bool(self._value)
 
 
+_images = weakref.WeakValueDictionary()
+_image_ids = itertools.count(1)
+
+
+def _image(value):
+    if not isinstance(value, str) or not value:
+        return value
+    try:
+        return _images[value]
+    except KeyError:
+        raise TclError(f'image "{value}" does not exist') from None
+
+
 class PhotoImage:
     def __init__(self, name=None, cnf=None, master=None, **options):
         _display()
@@ -1794,6 +1808,12 @@ class PhotoImage:
             self.surface = pygame.image.load(io.BytesIO(data)).convert_alpha()
         else:
             self.surface = pygame.Surface((int(options.get("width", 1)), int(options.get("height", 1))), pygame.SRCALPHA)
+
+        self.name = str(name) if name else f"pyimage{next(_image_ids)}"
+        _images[self.name] = self
+
+    def __str__(self):
+        return self.name
 
     def width(self):
         return self.surface.get_width()
