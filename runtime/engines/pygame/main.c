@@ -1,9 +1,19 @@
 #include <Python.h>
+#include <stdint.h>
 #include <SDL.h>
+#include <android/log.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
+static void *forward(void *stream) {
+    FILE *lines = fdopen((int)(intptr_t)stream, "r");
+    char line[1000];
+    while (lines && fgets(line, sizeof line, lines)) __android_log_write(ANDROID_LOG_INFO, "python", line);
+    return NULL;
+}
 
 int main(int argc, char *argv[]) {
     const char *files = SDL_AndroidGetInternalStoragePath();
@@ -28,10 +38,13 @@ int main(int argc, char *argv[]) {
     char *slash = strrchr(path, '/');
     if (slash) *slash = 0;
     chdir(as_module ? game : path);
-    snprintf(path, sizeof path, "%s/log.txt", root);
-    freopen(path, "w", stdout);
-    dup2(fileno(stdout), fileno(stderr));
-    setvbuf(stdout, NULL, _IOLBF, 0);
+    int channel[2];
+    pthread_t reader;
+    if (!pipe(channel) && !pthread_create(&reader, NULL, forward, (void *)(intptr_t)channel[0])) {
+        dup2(channel[1], STDOUT_FILENO);
+        dup2(channel[1], STDERR_FILENO);
+        setvbuf(stdout, NULL, _IOLBF, 0);
+    }
 
     PyConfig config;
     PyConfig_InitPythonConfig(&config);
