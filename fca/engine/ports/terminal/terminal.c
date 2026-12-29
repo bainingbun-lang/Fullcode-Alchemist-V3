@@ -197,6 +197,8 @@ int init_pair(int n, int fg, int bg)
     return OK;
 }
 
+int assume_default_colors(int fg, int bg) { return init_pair(0,fg,bg); }
+
 int move(int y, int x)
 {
     if ((unsigned)y>=LINES || (unsigned)x>=COLS) return ERR;

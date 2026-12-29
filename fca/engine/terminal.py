@@ -97,6 +97,9 @@ def build(source: Path, output: Path, jobs: int, data=(), env=(), touch=None, ma
     report = native.survey(output / "terminal", output, jobs=jobs, sysroot=sysroot)
     if not report["configured"]:
         raise ValueError(f"terminal configuration failed: see {output / 'survey.json'}")
+    if report.get("compiled", 0) < report.get("units", 0):
+        reason = report["gaps"][0]["key"] if report["gaps"] else "unknown error"
+        raise ValueError(f"terminal compilation failed: {reason}; see {output / 'build.log'}")
     apk = sdlapk.package(output / "build", output, sysroot, tuple(Path(p).resolve() for p in data),
                          touch, tuple(env), marker, internet=False)
     report["apk"] = str(apk)

@@ -74,6 +74,7 @@ int printw(const char *fmt, ...);
 int wgetch(WINDOW *win);
 int napms(int ms);
 int init_pair(int pair, int fg, int bg);
+int assume_default_colors(int fg, int bg);
 int init_color(int n, int r, int g, int b);
 int border(chtype l, chtype r, chtype t, chtype b, chtype tl, chtype tr, chtype bl, chtype br);
 chtype inch(void);

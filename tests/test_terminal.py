@@ -43,6 +43,8 @@ int main(int argc, char **argv)
     assert(init_color(10,0,1000,0)==OK);
     assert(init_pair(4,10,-1)==OK);
     assert(init_pair(4,256,0)==ERR);
+    assert(assume_default_colors(7,0)==OK);
+    assert(assume_default_colors(300,0)==ERR);
     attron(COLOR_PAIR(4)|A_BOLD);
     mvprintw(2,3,"hp %d",health());
     assert(mvinch(2,6)==('7'|COLOR_PAIR(4)|A_BOLD));
@@ -226,6 +228,15 @@ class TerminalTest(unittest.TestCase):
         extra.unlink()
         (self.source / "main.c").write_text("#include <ncurses.h>\nint main(void){/* initscr(); */return 0;}")
         self.assertEqual(choose(self.source), "port")
+
+    def test_compile_failure_names_the_error(self):
+        report = {"configured": True, "compiled": 1, "units": 2, "gaps": [{"key": "undeclared thing"}]}
+        with patch.object(terminal.native, "ndk_sysroot", return_value=self.root), \
+             patch.object(terminal.native, "survey", return_value=report), \
+             patch.object(terminal.sdlapk, "package") as package:
+            with self.assertRaisesRegex(ValueError, "undeclared thing"):
+                make_apk(self.source, self.root / "result", jobs=1)
+            package.assert_not_called()
 
     def test_packaging(self):
         output = self.root / "result"
