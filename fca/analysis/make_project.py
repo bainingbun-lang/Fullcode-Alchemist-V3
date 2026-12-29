@@ -58,21 +58,32 @@ def _options(words: list[str], option: str) -> list[str]:
     return values
 
 
-_RULE = re.compile(r"([^\t:=][^:=]*?)\s*::?(?![:=])([^;=]*)(?:;.*)?")
+_RULE = re.compile(r"([^\t:=][^:=]*)::?(?![:=])([^;=]*)(?:;.*)?")
 
 
 def _default_goal(text: str, variables: dict[str, str], files: set[str]) -> set[str]:
     """Every target that a plain `make` builds."""
     rules: dict[str, list[str]] = {}
     first = None
+    depth = 0
     for line in _CONTINUATION.sub(r"\1 ", text).splitlines():
-        match = None if line.startswith("\t") else _RULE.fullmatch(_without_comment(line).strip())
+        if line.startswith("\t"):
+            continue
+        line = _without_comment(line).strip()
+        if re.match(r"(?:ifeq|ifneq|ifdef|ifndef)\b", line):
+            depth += 1
+        elif line == "endif":
+            depth -= 1
+        match = _RULE.fullmatch(line)
         if not match:
             continue
+        if depth > 0:
+            return set()
         targets = _expand(match[1], variables, files).split()
         for target in targets:
             rules.setdefault(target, []).extend(_expand(match[2], variables, files).replace("|", " ").split())
-        if first is None and targets and not targets[0].startswith(".") and "%" not in targets[0]:
+        hidden = targets and targets[0].startswith(".") and "/" not in targets[0]
+        if first is None and targets and not hidden and "%" not in targets[0]:
             first = targets[0]
     pending, built = [variables.get(".DEFAULT_GOAL") or first], set()
     while pending:

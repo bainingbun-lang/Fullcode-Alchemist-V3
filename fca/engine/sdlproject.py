@@ -80,7 +80,7 @@ def describe(source: Path, program: str | None = None) -> dict | None:
     if any(_unguarded_windows(text) or _SDL1_ONLY.search(text) for text in texts.values()):
         return None
     target = targets[0]
-    name = Path(target["name"]).name
+    name = target["name"]
     if name.lower() in _GENERIC_NAMES:
         name = source.name
     name = re.sub(r"[^A-Za-z0-9_-]", "_", name)

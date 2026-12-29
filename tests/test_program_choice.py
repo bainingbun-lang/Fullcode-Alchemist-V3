@@ -64,6 +64,18 @@ class ChoiceTests(unittest.TestCase):
         self.assertEqual(chosen(self.root), ["board"])
         self.assertEqual(chosen(self.root, "engine"), ["engine"])
 
+    def test_default_goal_written_as_a_relative_path(self):
+        link = "\t$(CC) $^ -o $@\n"
+        write(self.root, {"Makefile": "./game: game.o\n" + link + "editor: editor.o\n" + link,
+                          "game.c": "int main(void) { return 0; }\n", "editor.c": "int main(void) { return 0; }\n"})
+        self.assertEqual(chosen(self.root), ["./game"])
+
+    def test_rules_behind_a_condition_leave_the_choice_to_the_user(self):
+        link = "\t$(CC) $^ -o $@\n"
+        write(self.root, {"Makefile": "ifdef EDITOR\nall: editor\nendif\ngame: game.o\n" + link + "editor: editor.o\n" + link,
+                          "game.c": "int main(void) { return 0; }\n", "editor.c": "int main(void) { return 0; }\n"})
+        self.assertEqual(chosen(self.root), ["editor", "game"])
+
     def test_bench_built_by_default_does_not_hide_the_app(self):
         write(self.root, {
             "Makefile": "OUT ?= build\nBIN = $(OUT)/emu $(OUT)/bench\nall: $(BIN)\n"
