@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.fca.redroidprobe">
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="31"/>
+    <application android:hasCode="false" android:label="FCA ABI">
+        <activity android:name="android.app.NativeActivity" android:exported="true"/>
+    </application>
+</manifest>
