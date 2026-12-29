@@ -76,8 +76,31 @@ namespace sf
                 mouse.mouseButton.y = event.touch.y;
             }
             singleInstance->pushEvent(mouse);
+            static Vector2i start;
+            if (event.type == Event::TouchBegan)
+                start = states.mousePosition;
+            AAsset* gestures = event.type == Event::TouchEnded
+                ? AAssetManager_open(states.activity->assetManager, "fca-gestures", AASSET_MODE_UNKNOWN) : NULL;
+            if (gestures)
+            {
+                AAsset_close(gestures);
+                int dx = event.touch.x - start.x;
+                int dy = event.touch.y - start.y;
+                int ax = dx < 0 ? -dx : dx;
+                int ay = dy < 0 ? -dy : dy;
+                Event key = {};
+                key.key.code = ax < 40 && ay < 40 ? Keyboard::Enter
+                    : ax > ay ? (dx < 0 ? Keyboard::Left : Keyboard::Right)
+                    : (dy < 0 ? Keyboard::Up : Keyboard::Down);
+                key.type = Event::KeyPressed;
+                singleInstance->pushEvent(key);
+                key.type = Event::KeyReleased;
+                singleInstance->pushEvent(key);
+            }
         }
         singleInstance->pushEvent(event);""")
+    text = text.replace("#include <SFML/Window/Event.hpp>",
+                        "#include <SFML/Window/Event.hpp>\n#include <android/asset_manager.h>", 1)
     text = text.replace("case AKEYCODE_POUND:", "case AKEYCODE_POUND: return Keyboard::Unknown;")
     for key in ("Up", "Down", "Left", "Right", "Center"):
         case = f"case AKEYCODE_DPAD_{key.upper()}:"
@@ -165,6 +188,13 @@ def manifest(name: str) -> str:
 </manifest>"""
 
 
+def keyboard_only(source: Path) -> bool:
+    code = " ".join(path.read_text(errors="replace") for path in source.rglob("*")
+                    if path.suffix.lower() in {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp"}
+                    and path.is_file() and not path.is_symlink())
+    return "Keyboard::" in code and not re.search(r"Mouse|Touch", code)
+
+
 def assets(source: Path, dest: Path) -> None:
     extensions = {".ttf", ".otf", ".png", ".jpg", ".jpeg", ".bmp", ".ogg", ".wav", ".flac", ".mp3"}
     for item in source.iterdir():
@@ -246,6 +276,8 @@ def package(source: Path, output: Path, jobs: int) -> Path:
         data = output / "assets"
         data.mkdir()
         assets(source, data)
+        if keyboard_only(source):
+            (data / "fca-gestures").touch()
         shutil.copyfile(root / "license.md", data / "SFML-license.md")
         xml = output / "AndroidManifest.xml"
         xml.write_text(manifest(name))

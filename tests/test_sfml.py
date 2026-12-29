@@ -93,6 +93,14 @@ class SfmlTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sfml.guard_blend_equation(root)
 
+    def test_gestures_only_for_keyboard_games(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "main.cpp").write_text("sf::Keyboard::isKeyPressed(sf::Keyboard::Up);")
+            self.assertTrue(sfml.keyboard_only(root))
+            (root / "menu.cpp").write_text("sf::Mouse::getPosition();")
+            self.assertFalse(sfml.keyboard_only(root))
+
     def test_unrelated_mentions(self):
         for code in ("message(STATUS sfml-graphics)", "#[[\nfind_package(SFML 2)\n]]"):
             self.cmake.write_text(code)
