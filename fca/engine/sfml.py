@@ -12,19 +12,29 @@ from pathlib import Path
 from fca.engine import qtapk
 from fca.engines import find_android_jar
 
-_URL = "https://codeload.github.com/SFML/SFML/tar.gz/refs/tags/2.6.2"
+_URL = "https://codeload.github.com/SFML/SFML/tar.gz/refs/tags/"
 _SHA = "15ff4d608a018f287c6a885db0a2da86ea389e516d2323629e4d4407a7ce047f"
+_V3 = "3.1.0"
+_SHA3 = "91209a112c2bd0bc6f4ce0d5f3e413cfb48b57c0de59f5507dc81f71b1ad7a5c"
 
 
-def matches(source: Path) -> bool:
+def version_for(source: Path) -> str | None:
     cmake = source / "CMakeLists.txt"
     if not cmake.is_file():
-        return False
+        return None
     text = re.sub(r"(?s)#\[(=*)\[.*?\]\1\]", "", cmake.read_text(errors="replace"))
     text = re.sub(r"#[^\n]*", "", text).lower()
     if re.search(r'(?:find_package\s*\(\s*sfml\s+|sfml_version\s+|fetchcontent_declare\s*\(\s*sfml\b[^)]*git_tag\s+)"?v?3\b', text):
-        return False
-    return bool(re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml-(?:graphics|window)\b|find_package\s*\(\s*sfml\s+(?:2\b|(?:required\s+)?components\b)", text))
+        if re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml::(?:graphics|window)\b", text):
+            return _V3
+        return None
+    if re.search(r"\btarget_link_libraries\s*\([^)]*\bsfml-(?:graphics|window)\b|find_package\s*\(\s*sfml\s+(?:2\b|(?:required\s+)?components\b)", text):
+        return "2.6.2"
+    return None
+
+
+def matches(source: Path) -> bool:
+    return version_for(source) is not None
 
 
 def adapt(root: Path) -> None:
@@ -117,10 +127,11 @@ def guard_blend_equation(root: Path) -> None:
     target.write_text(text.replace(old, "if (GLEXT_blend_subtract)"))
 
 
-def disable_missing_texture(root: Path) -> None:
+def disable_missing_texture(root: Path, modern: bool = False) -> None:
     target = root / "src/SFML/Graphics/RenderTarget.cpp"
     text = target.read_text()
-    old = "    Texture::bind(texture, Texture::Pixels);\n"
+    coordinate = "coordinateType" if modern else "Texture::Pixels"
+    old = f"    Texture::bind(texture, {coordinate});\n"
     if old not in text:
         raise ValueError("SFML sources changed: the untextured drawing fix no longer applies")
     target.write_text(text.replace(old, old + """    if (texture)
@@ -156,24 +167,92 @@ def wait_for_surface(root: Path) -> None:
     context.write_text(text)
 
 
-def runtime(cache: Path, flags: list[str], jobs: int, run) -> tuple[Path, Path]:
-    root = cache / "SFML-2.6.2"
+def adapt_v3(root: Path) -> None:
+    window = root / "src/SFML/Window/Android/WindowImplAndroid.cpp"
+    text = window.read_text()
+    for old, new in (
+        ("WindowImplAndroid* WindowImplAndroid::singleInstance = nullptr;", """
+WindowImplAndroid* WindowImplAndroid::singleInstance = nullptr;
+static float scaleX = 1.f;
+static float scaleY = 1.f;
+
+static void scaleSurface(ANativeWindow* window, Vector2u size)
+{
+    const auto width = ANativeWindow_getWidth(window);
+    const auto height = ANativeWindow_getHeight(window);
+    if (width > 0 && height > 0 && size.x && size.y &&
+        !ANativeWindow_setBuffersGeometry(window, static_cast<int>(size.x), static_cast<int>(size.y), 0))
+    {
+        scaleX = static_cast<float>(size.x) / static_cast<float>(width);
+        scaleY = static_cast<float>(size.y) / static_cast<float>(height);
+    }
+}"""),
+        ("        ALooper_pollOnce(0, nullptr, nullptr, nullptr);\n    }",
+         "        ALooper_pollOnce(0, nullptr, nullptr, nullptr);\n    }\n    scaleSurface(states.window, m_size);"),
+        ("""            WindowImplAndroid::singleInstance->m_size = Vector2u(
+                Vector2i(ANativeWindow_getWidth(states.window), ANativeWindow_getHeight(states.window)));""",
+         "            scaleSurface(states.window, singleInstance->m_size);"),
+        ("            forwardEvent(touchMoved);", """            if (id == 0)
+            {
+                states.mousePosition = touchMoved.position;
+                forwardEvent(Event::MouseMoved{{x, y}});
+            }
+            forwardEvent(touchMoved);"""),
+        ("            forwardEvent(touchBegan);", """            if (id == 0)
+            {
+                states.mousePosition = touchBegan.position;
+                states.isButtonPressed[Mouse::Button::Left] = true;
+                forwardEvent(Event::MouseButtonPressed{Mouse::Button::Left, {x, y}});
+            }
+            forwardEvent(touchBegan);"""),
+        ("            states.touchEvents.erase(id);", """            if (id == 0)
+            {
+                states.mousePosition = {x, y};
+                states.isButtonPressed[Mouse::Button::Left] = false;
+                forwardEvent(Event::MouseButtonReleased{Mouse::Button::Left, {x, y}});
+            }
+            states.touchEvents.erase(id);"""),
+    ):
+        if old not in text:
+            raise ValueError("SFML sources changed: the touch adapter no longer applies")
+        text = text.replace(old, new, 1)
+    for axis in "XY":
+        text = text.replace(f"static_cast<int>(AMotionEvent_get{axis}(", f"static_cast<int>(scale{axis} * AMotionEvent_get{axis}(")
+    window.write_text(text)
+    main = root / "src/SFML/Main/MainAndroid.cpp"
+    main.write_text("#include <unistd.h>\n" + main.read_text().replace(
+        "    ::main(0, nullptr);", """    if (states->activity->internalDataPath)
+        (void)chdir(states->activity->internalDataPath);
+    ::main(0, nullptr);"""))
+
+
+def runtime(cache: Path, flags: list[str], jobs: int, run, version: str = "2.6.2") -> tuple[Path, Path]:
+    modern = version == _V3
+    root = cache / f"SFML-{version}"
     build = cache / "build"
     if not (root / ".adapted").exists():
         cache.mkdir(parents=True, exist_ok=True)
         archive = cache / "sfml.tar.gz"
         if not archive.exists():
-            urllib.request.urlretrieve(_URL, archive)
-        if hashlib.sha256(archive.read_bytes()).hexdigest() != _SHA:
+            urllib.request.urlretrieve(_URL + version, archive)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != (_SHA3 if modern else _SHA):
             archive.unlink()
-            raise ValueError("SFML 2.6.2 SHA256 mismatch")
+            raise ValueError(f"SFML {version} SHA256 mismatch")
         with tarfile.open(archive) as package:
             package.extractall(cache, filter="data")
-        adapt(root)
-        wait_for_surface(root)
+        if modern:
+            adapt_v3(root)
+        else:
+            adapt(root)
+            wait_for_surface(root)
         guard_blend_equation(root)
-        disable_missing_texture(root)
+        disable_missing_texture(root, modern)
         (root / ".adapted").touch()
+    if modern:
+        flags = [*flags, "-DFETCHCONTENT_UPDATES_DISCONNECTED=ON"]
+        if (build / "CMakeCache.txt").is_file() and (build / "lib/libsfml-graphics.so").is_file():
+            run("cmake", "--build", build, "-j", jobs)
+            return root, build / "lib"
     run("cmake", "-S", root, "-B", build, *flags, "-DBUILD_SHARED_LIBS=ON")
     run("cmake", "--build", build, "-j", jobs)
     return root, build / "lib"
@@ -250,8 +329,9 @@ def package(source: Path, output: Path, jobs: int) -> Path:
     host = ndk / "toolchains/llvm/prebuilt/linux-x86_64"
     if not host.is_dir():
         raise ValueError("SFML requires the Linux x86_64 Android NDK")
+    release = version_for(source) or "2.6.2"
     version = hashlib.sha256((ndk / "source.properties").read_bytes() + Path(__file__).read_bytes()).hexdigest()[:10]
-    cache = qtapk.deps().resolve() / f"sfml-2.6.2-{version}"
+    cache = qtapk.deps().resolve() / f"sfml-{release}-{version}"
     flags = configure(ndk)
     output.mkdir(parents=True)
     build = output / "app"
@@ -260,18 +340,18 @@ def package(source: Path, output: Path, jobs: int) -> Path:
     (shim / "CMakeLists.txt").touch()
     (shim / "SFMLConfig.cmake").write_text("set(SFML_FOUND TRUE)\n")
     (shim / "SFMLConfigVersion.cmake").write_text(
-        "set(PACKAGE_VERSION 2.6.2)\nif(NOT PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)\n"
+        f"set(PACKAGE_VERSION {release})\nif(NOT PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)\n"
         "set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n")
     with (output / "sfml.log").open("w") as log:
         def run(*args):
             if subprocess.run(list(map(str, args)), stdout=log, stderr=subprocess.STDOUT).returncode:
                 raise ValueError(f"{args[0]} failed, see {log.name}")
 
-        root, lib = runtime(cache, flags, jobs, run)
+        root, lib = runtime(cache, flags, jobs, run, release)
         hook = Path(__file__).with_name("compat") / "sfml.cmake"
         prepare(source, output / "source")
         run("cmake", "-S", output / "source", "-B", build, *flags, f"-DCMAKE_PROJECT_INCLUDE={hook}",
-            f"-DFCA_LIB={lib}", f"-DFCA_SFML={root}", f"-DFETCHCONTENT_SOURCE_DIR_SFML={shim}",
+            f"-DFCA_SFML_VERSION={release}", f"-DFCA_LIB={lib}", f"-DFCA_SFML={root}", f"-DFETCHCONTENT_SOURCE_DIR_SFML={shim}",
             f"-DSFML_DIR={shim}", "-DBUILD_TESTING=OFF")
         run("cmake", "--build", build, "-j", jobs)
         apps = list((build / "apps").glob("lib*.so"))

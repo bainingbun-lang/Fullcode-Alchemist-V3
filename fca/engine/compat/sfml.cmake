@@ -5,6 +5,13 @@ foreach(component system window graphics audio network)
     set_target_properties(sfml-${component} PROPERTIES
         IMPORTED_LOCATION "${FCA_LIB}/libsfml-${component}.so"
         INTERFACE_INCLUDE_DIRECTORIES "${FCA_SFML}/include")
+    if(FCA_SFML_VERSION VERSION_GREATER_EQUAL 3)
+        string(SUBSTRING "${component}" 0 1 initial)
+        string(TOUPPER "${initial}" initial)
+        string(SUBSTRING "${component}" 1 -1 rest)
+        add_library(SFML::${initial}${rest} ALIAS sfml-${component})
+        target_compile_features(sfml-${component} INTERFACE cxx_std_17)
+    endif()
     set(SFML_${component}_FOUND TRUE)
 endforeach()
 set_property(TARGET sfml-graphics PROPERTY INTERFACE_LINK_LIBRARIES sfml-window)

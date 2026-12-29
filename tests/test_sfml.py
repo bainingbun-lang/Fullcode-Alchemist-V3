@@ -30,6 +30,30 @@ class SfmlTests(unittest.TestCase):
             self.cmake.write_text(code)
             self.assertEqual(choose(self.source), "port")
 
+    def test_sfml3_requires_graphical_target(self):
+        for declaration in ("find_package(SFML 3.0 REQUIRED COMPONENTS Graphics)",
+                            "set(SFML_VERSION 3.1.0)",
+                            "FetchContent_Declare(SFML GIT_TAG v3.0.2)"):
+            self.cmake.write_text(declaration + "\ntarget_link_libraries(app PRIVATE SFML::Graphics)")
+            self.assertEqual(sfml.version_for(self.source), "3.1.0")
+            self.assertEqual(choose(self.source), "sfml")
+            self.cmake.write_text(declaration + "\ntarget_link_libraries(tool PRIVATE SFML::Network)")
+            self.assertFalse(sfml.matches(self.source))
+        self.cmake.write_text("find_package(SFML 2.6 COMPONENTS graphics)")
+        self.assertEqual(sfml.version_for(self.source), "2.6.2")
+
+    def test_sfml3_download_and_graphics(self):
+        archive = self.root / "sfml.tar.gz"
+        archive.write_bytes(b"bad")
+        with self.assertRaisesRegex(ValueError, "3.1.0 SHA256"):
+            sfml.runtime(self.root, [], 1, self.fail, "3.1.0")
+        self.assertFalse(archive.exists())
+        render = self.root / "src/SFML/Graphics/RenderTarget.cpp"
+        render.parent.mkdir(parents=True)
+        render.write_text("    Texture::bind(texture, coordinateType);\n")
+        sfml.disable_missing_texture(self.root, True)
+        self.assertIn("glDisable(GL_TEXTURE_2D)", render.read_text())
+
     def test_trust(self):
         output = self.root / "build"
         with patch.object(sfml, "package") as package:
