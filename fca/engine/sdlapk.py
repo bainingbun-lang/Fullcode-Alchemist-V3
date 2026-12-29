@@ -332,11 +332,14 @@ def shared_link(words: list[str], objects: list[str], output: str) -> list[str]:
             "-Wl,--no-undefined"]
 
 
+_AMBIGUOUS_CALLS = {"connect", "bind", "listen"}
+
+
 def uses_network(source: Path, words: list[str]) -> bool:
     if any(re.search(r"(?:^-l|/lib)(?:curl|enet|SDL[23]_net|ssl)\b", word) for word in words):
         return True
     return any(path.suffix.lower() in (".c", ".cc", ".cpp", ".cxx") and path.is_file()
-               and detect_networking(path.read_text(errors="replace"))["needs_internet"]
+               and set(detect_networking(path.read_text(errors="replace"))["apis"]) - _AMBIGUOUS_CALLS
                for path in source.rglob("*"))
 
 

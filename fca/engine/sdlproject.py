@@ -24,6 +24,8 @@ _SKIPPED_SUFFIXES = _UNITS | _HEADERS | {
 }
 _SKIPPED_NAMES = {"makefile", "gnumakefile", "meson.build", "cmakelists.txt", "readme.md", "license"}
 _MAX_DATA = 512 * 1024 * 1024
+_OWNED = ("project", "project-include", "data", "source")
+_MARKER = ".fca-sdl"
 _CXX20 = re.compile(r"#\s*include\s*<(?:ranges|span|format|concepts|numbers|bit)>|\bstd::(?:ranges|span|format|numbers)\b")
 _CXX17 = re.compile(r"#\s*include\s*<(?:optional|variant|any|filesystem|string_view|charconv)>|\bif\s+constexpr\b"
                     r"|\bstd::(?:optional|variant|any|filesystem|string_view|byte|clamp|gcd|lcm)\b"
@@ -237,6 +239,11 @@ def package(source: Path, output: Path, jobs: int, *, touch: Path | None = None,
     if info is None:
         raise ValueError("not a plain SDL2 or GLUT program")
     output.mkdir(parents=True, exist_ok=True)
+    if not (output / _MARKER).is_file():
+        taken = [name for name in _OWNED if (output / name).exists() or (output / name).is_symlink()]
+        if taken:
+            raise ValueError(f"output already has {', '.join(taken)}: choose an empty --output folder")
+        (output / _MARKER).touch()
     project, generated, assets = output / "project", output / "project-include", output / "data"
     for folder in (project, generated, assets):
         shutil.rmtree(folder, ignore_errors=True)

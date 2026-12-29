@@ -36,6 +36,19 @@ class SdlProjectTest(unittest.TestCase):
             text = sdlproject.cmake_lists(info, self.root, Path(generated))
         self.assertIn("SDL2_ttf::SDL2_ttf", text)
 
+    def test_folders_already_in_the_output_are_not_deleted(self):
+        self.write("game/main.c", "#include <SDL.h>\nint main(void) { return 0; }\n")
+        kept = self.write("out/data/mine.txt", "x")
+        with self.assertRaisesRegex(ValueError, "empty --output"):
+            sdlproject.package(self.root / "game", self.root / "out", 1)
+        self.assertTrue(kept.is_file())
+
+    def test_method_names_do_not_ask_for_internet(self):
+        self.write("main.cpp", "void f() { connect(a, b); bind(c); listen(); }")
+        self.assertFalse(sdlapk.uses_network(self.root, []))
+        self.write("net.c", "int f(void) { return socket(2, 1, 0); }")
+        self.assertTrue(sdlapk.uses_network(self.root, []))
+
     def test_windows_program_keeps_the_port_route(self):
         self.write("main.c", "#include <windows.h>\n#include <SDL.h>\nint main(void) { return 0; }\n")
         self.assertIsNone(sdlproject.describe(self.root))
