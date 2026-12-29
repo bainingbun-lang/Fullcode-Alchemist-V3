@@ -3,6 +3,7 @@ from __future__ import annotations
 import posixpath
 import re
 import shutil
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 from fca.engine.native import survey
@@ -95,8 +96,27 @@ def _paths(source: Path, directory: str, words: list[str]) -> list[str]:
         if "$" in path or path.startswith(("/", "..")):
             continue
         matches = [item.relative_to(source).as_posix() for item in sorted(source.glob(path))] if "*" in path else [path]
-        result += [item for item in matches if (source / item).exists()]
+        result += [item for item in matches if (source / item).exists() and _own(source, item)]
     return list(dict.fromkeys(result))
+
+
+def _own(source: Path, name: str) -> bool:
+    root = source.resolve()
+    return (root / name).resolve() == root / posixpath.normpath(name)
+
+
+def _check_resources(source: Path, name: str) -> None:
+    try:
+        tree = ElementTree.parse(source / name)
+    except ElementTree.ParseError as error:
+        raise ValueError(f"invalid resource file {name}: {error}") from error
+    root = source.resolve()
+    for element in tree.iter("file"):
+        entry = element.text or ""
+        for written in (entry, entry.strip()):
+            target = root / posixpath.dirname(name) / written
+            if not target.resolve().is_relative_to(root):
+                raise ValueError(f"{name} takes a file from outside the project: {written}")
 
 
 def _quoted(path: str) -> str:
@@ -116,6 +136,9 @@ def cmake_lists(source: Path, project: Path) -> str:
     if not sources:
         raise ValueError(f"no sources of {project.name} exist")
     extra = _paths(source, directory, [*values.get("HEADERS", []), *values.get("FORMS", []), *values.get("RESOURCES", [])])
+    for resource in extra:
+        if resource.lower().endswith(".qrc"):
+            _check_resources(source, resource)
     includes = list(dict.fromkeys([directory, *_paths(source, directory, values.get("INCLUDEPATH", []))]))
     forms = list(dict.fromkeys(posixpath.dirname(name) or "." for name in extra if name.endswith(".ui")))
     name = next(iter(values.get("TARGET", [])), project.stem)
@@ -146,6 +169,9 @@ def package(source: Path, output: Path, jobs: int) -> Path:
     if staged.exists():
         raise ValueError(f"output already used: {staged}")
     shutil.copytree(source, staged, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+    for path in staged.rglob("*"):
+        if path.is_symlink():
+            path.unlink()
     (staged / "CMakeLists.txt").write_text(text)
     report = survey(staged, output, jobs=jobs, apk=True)
     if not report.get("apk"):

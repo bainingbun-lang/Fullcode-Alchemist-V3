@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from fca.analysis.detect import analyze_project
 from fca.engine import qmake, sdlapk
@@ -60,6 +61,36 @@ class QmakeTests(Project):
         self.write("App.pro", "SOURCES = main.cpp\n")
         self.write("CMakeLists.txt")
         self.assertFalse(qmake.detects(self.root))
+
+
+class QmakeConfinementTests(Project):
+    def setUp(self):
+        super().setUp()
+        self.outside = self.root / "host.cpp"
+        self.outside.write_text("secret")
+        self.root = self.root / "project"
+        self.write("main.cpp")
+        self.write("App.pro", "SOURCES = main.cpp stolen.cpp\nRESOURCES = app.qrc\n")
+        self.write("app.qrc", "<RCC><qresource><file>main.cpp</file></qresource></RCC>")
+        (self.root / "stolen.cpp").symlink_to(self.outside)
+
+    def test_links_to_host_files_are_not_sources(self):
+        self.assertNotIn("stolen.cpp", qmake.cmake_lists(self.root, self.root / "App.pro"))
+
+    def test_resources_outside_the_project_are_refused(self):
+        for entry in ("../host.cpp", str(self.outside), "stolen.cpp", "<![CDATA[../host.cpp]]>"):
+            self.write("app.qrc", f"<RCC><qresource><file>{entry}</file></qresource></RCC>")
+            with self.assertRaisesRegex(ValueError, "outside the project"):
+                qmake.cmake_lists(self.root, self.root / "App.pro")
+
+    def test_a_dangling_cmake_lists_link_is_not_written_through(self):
+        target = self.root.parent / "written"
+        (self.root / "CMakeLists.txt").symlink_to(target)
+        output = self.root.parent / "output"
+        with mock.patch.object(qmake, "survey", return_value={"apk": "app.apk"}):
+            qmake.package(self.root, output, 1)
+        self.assertFalse(target.exists())
+        self.assertFalse((output / "qmake-project/CMakeLists.txt").is_symlink())
 
 
 class ImmediateGlTests(unittest.TestCase):
