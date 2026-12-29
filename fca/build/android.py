@@ -147,6 +147,8 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
     abi = f"{arch.clang}24"
     sdl_library, sdl_include, gfx_include, gfx_library = map(Path, (sdl_library, sdl_include, gfx_include, gfx_library))
     sysroot, android_jar, framework_res = map(Path, (sysroot, android_jar, framework_res))
+    if framework_res == Path("/system/framework/framework-res.apk") and not framework_res.exists():
+        framework_res = android_jar
     for required in (cc, sysroot, sdl_library, sdl_include, gfx_include, gfx_library, android_jar, framework_res):
         if not required.exists():
             raise ValueError(f"Required Android build input does not exist: {required}")

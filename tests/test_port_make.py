@@ -63,3 +63,7 @@ class PortMakeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.model("ifeq (1,0)\ngame: game.c\n\tcc $< -o $@\nendif\n"
                        "all:\n\tcc -c game.c -o game.o\n", ["game.c"])
+
+    def test_first_prerequisite_only(self):
+        model = self.model("game: main.c tool.c\n\tcc $< -o $@\n", ["main.c", "tool.c"])
+        self.assertEqual(model.sources, ("main.c",))

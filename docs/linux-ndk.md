@@ -25,7 +25,7 @@ done < <(unzip -Z1 "$apk" | grep '\.so$')
 
 La ruta CMake de FCA (`survey`) necesita acceso a Internet al preparar dependencias. En esta prueba descargó automáticamente el sysroot r28c y SDL2 2.32.10 en `$FCA_DEPS`. El compilador sigue siendo Clang del NDK r27c. Las variables de SDL2 y gfx del entorno quedan disponibles para la ruta `engine port`.
 
-Se verificó la firma v3 y se identificaron tres ELF AArch64 en `lib/arm64-v8a` (SDL2, libc++_shared y main). El ejemplo debe mostrar un fondo azul. Falta comprobarlo en Android con instalación y captura.
+Se verificó la firma v3 y se identificaron tres ELF AArch64 en `lib/arm64-v8a` (SDL2, libc++_shared y main). En Redroid 12 x86_64 con traducción ARM64 se instaló y arrancó el APK. La captura confirmó el fondo azul RGB (20, 80, 200).
 
 ## Lotes
 

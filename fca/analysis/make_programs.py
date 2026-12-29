@@ -163,7 +163,9 @@ def _direct_link(name: str, inputs: list[str], lines: list[str], files: Set[str]
         if not output or "$" in output or output.endswith(_NON_PROGRAM_SUFFIXES):
             continue
         objects = []
-        for word in inputs + words[:index] + words[index + 2:]:
+        arguments = words[:index] + words[index + 2:]
+        automatic = {"$<": inputs[:1], "$^": inputs, "$+": inputs}
+        for word in (item for arg in arguments for item in automatic.get(arg, [arg])):
             if word.startswith("-") or not word.endswith((*_SOURCE_EXTENSIONS, ".o")):
                 continue
             if "*" in word or "?" in word:
