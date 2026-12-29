@@ -1456,6 +1456,7 @@ class Tk(Misc, Wm):
         self.focus, self.grab, self.pressed, self.pointer = None, None, None, (0, 0)
         self.all_bindings = {}
         self.dialog = None
+        self.compared = None
         self.surface = None
         _root = _default_root = self
 
@@ -1493,7 +1494,9 @@ class Tk(Misc, Wm):
                 elif len(detail) == 1:
                     keys.append(detail.lower())
         if anything:
-            keys += ["left", "up", "down", "right", "space", "return"]
+            if self.compared is None:
+                self.compared = fca_screen.compared_keys()
+            keys += self.compared or ["left", "up", "down", "right", "space", "return"]
         return keys
 
     def _render(self):

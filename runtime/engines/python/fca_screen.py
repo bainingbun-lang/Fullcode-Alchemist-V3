@@ -1,4 +1,5 @@
 import os
+import re
 import time
 
 import pygame
@@ -23,6 +24,25 @@ def font(size, bold=False, italic=False):
 
 
 _fonts = {}
+
+_NAMES = {"up": "up", "down": "down", "left": "left", "right": "right", "space": "space", " ": "space",
+          "return": "return", "escape": "escape"}
+_COMPARED = re.compile(r"""\b(?:keysym|char)(?:\.lower\(\))?\s*(?:==|in)\s*([(\[{][^)\]}]*[)\]}]|'[^']*'|"[^"]*")""")
+
+
+def compared_keys(folder="."):
+    """Keys a program compares the pressed key against, for a phone without a keyboard."""
+    found = []
+    for base, _, files in os.walk(folder):
+        for name in sorted(files):
+            if name.endswith(".py"):
+                with open(os.path.join(base, name), errors="ignore") as source:
+                    for match in _COMPARED.finditer(source.read()):
+                        for quoted in re.findall(r"""['"]([^'"]*)['"]""", match[1]):
+                            key = _NAMES.get(quoted.lower(), quoted.lower() if len(quoted) == 1 else None)
+                            if key and key not in found:
+                                found.append(key)
+    return [key for key in found if key in _ARROWS] + [key for key in found if key not in _ARROWS]
 
 
 class Screen:
