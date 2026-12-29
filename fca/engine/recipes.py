@@ -53,7 +53,7 @@ RECIPES = {
     # desktop OpenGL on top of OpenGL ES; sdlapk starts it once SDL has made the context
     "opengl": _github("ptitSeb/gl4es", "v1.1.6", commands=(
         'CC="{cc}" cmake -S . -B fca-build -DCMAKE_BUILD_TYPE=Release -DANDROID=ON -DNOX11=ON -DNOEGL=ON'
-        ' -DSTATICLIB=ON -DNO_INIT_CONSTRUCTOR=ON -DDEFAULT_ES=2',
+        ' -DSTATICLIB=ON -DNO_INIT_CONSTRUCTOR=ON -DDEFAULT_ES=2 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY',
         "cmake --build fca-build -j 3",
         'mkdir -p "{prefix}/lib" "{prefix}/include" && cp lib/libGL.a "{prefix}/lib/" && cp -r include/GL include/GLES* "{prefix}/include/"')),
     # the decoder only: programs that play videos need nothing else
