@@ -62,7 +62,8 @@ class NativeTest(unittest.TestCase):
             words = sdlapk.link_command(self.root)
         self.assertEqual(sdlapk.shared_link(words, ["e.o"], "libmain.so"),
                          ["clang++", "a.o", "-o", "libmain.so", "/p/libSDL3.so", "e.o", "-shared",
-                          "-Wl,-Bsymbolic", "-llog"])
+                          "-Wl,-Bsymbolic", "-llog",
+                          "-Wl,--as-needed", "-lz", "-lm", "-Wl,--no-undefined"])
 
     def test_game_wins_over_a_tool_and_project_malloc_header_keeps_the_system_one(self):
         lines = (": && clang++ -pie a.o b.o d.o -o game -L/p -lSDL3 && :\n"
@@ -81,9 +82,25 @@ class NativeTest(unittest.TestCase):
         self.assertIn('setenv("A", "1", 1);\n    return main', sdlapk.entry_source(("A=1",)))
         self.assertIn("ACTION_OPEN_DOCUMENT_TREE", sdlapk.launcher_source("org.fca.g", "game.exe"))
         self.assertNotIn("ACTION_OPEN_DOCUMENT_TREE", sdlapk.launcher_source("org.fca.g"))
+        self.assertNotIn('"fca-data")', sdlapk.launcher_source("org.fca.g", "game.exe"))
         with self.assertRaises(ValueError):
             sdlapk.entry_source(("broken",))
         self.assertIn('"\\042\\303\\261"', sdlapk.entry_source(('B="\u00f1',)))
+
+    @unittest.skipUnless(shutil.which("cmake"), "needs cmake")
+    def test_data_is_installed_although_the_programs_were_never_built(self):
+        (self.root / "src/data").mkdir(parents=True)
+        (self.root / "src/data/a.txt").write_text("x")
+        (self.root / "src/m.c").write_text("int main(void) { return 0; }\n")
+        (self.root / "src/CMakeLists.txt").write_text(
+            "cmake_minimum_required(VERSION 3.20)\nproject(t C)\nadd_executable(tool m.c)\n"
+            "install(TARGETS tool DESTINATION bin)\ninstall(DIRECTORY data DESTINATION share/t)\n")
+        build = self.root / "build"
+        subprocess.run(["cmake", "-S", str(self.root / "src"), "-B", str(build)], check=True, capture_output=True)
+        with (self.root / "log").open("w") as log:
+            sdlapk.install_data(build, self.root / "stage", log)
+        self.assertTrue((self.root / "stage/share/t/data/a.txt").is_file())
+        self.assertFalse((build / "tool").exists())
 
     def test_missing_packages_are_read_from_every_way_cmake_reports_them(self):
         log = ('Package "PhysFS" couldn\'t be found with pkg-config\nCould NOT find Botan (missing: x)\n'

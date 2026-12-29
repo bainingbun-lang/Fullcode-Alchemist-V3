@@ -83,8 +83,13 @@ _IMPORT = """
 
 def launcher_source(package: str, marker: str | None = None) -> str:
     text = _LAUNCHER_TEMPLATE.replace("@PACKAGE@", package).replace("@ENV@", "FCA_DATA")
-    if not marker:
-        return text
+    if marker:
+        text = _with_import(text, marker)
+    # SDL reads a relative path from the app's files folder, not from the current one, so the game starts there
+    return text.replace('new File(getFilesDir(), "fca-data")', "getFilesDir()")
+
+
+def _with_import(text: str, marker: str) -> str:
     if not re.fullmatch(r"[\w .()-]+", marker):
         raise ValueError(f"--import-data takes a file name, not {marker!r}")
     start = "    private void prepare() {"
@@ -120,6 +125,7 @@ void SDL_SetMainReady(void);
 __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 {
     SDL_SetMainReady();
+    setenv("SDL_ACCELEROMETER_AS_JOYSTICK", "0", 0);  // tilting the phone must not steer a desktop game
     const char *data = getenv("FCA_DATA");
     if (data) { setenv("HOME", data, 1); chdir(data); }
     return main(argc, argv);
@@ -199,7 +205,9 @@ def shared_link(words: list[str], objects: list[str], output: str) -> list[str]:
         elif word not in ("-pie", "-fPIE"):
             command.append(word)
     command[command.index("-o") + 1] = output
-    return [*command, *objects, "-shared", "-Wl,-Bsymbolic", "-llog"]
+    # static libpng and friends leave zlib and libm to the program; a symbol still missing must fail here, not on start
+    return [*command, *objects, "-shared", "-Wl,-Bsymbolic", "-llog", "-Wl,--as-needed", "-lz", "-lm",
+            "-Wl,--no-undefined"]
 
 
 def data_folder(stage: Path) -> Path:
@@ -207,6 +215,28 @@ def data_folder(stage: Path) -> Path:
                    if path.is_dir() and path.name not in ("games", "doc", "man", "icons", "applications", "pixmaps",
                                                           "metainfo"))
     return found[0] if found else stage
+
+
+def install_data(build: Path, stage: Path, log) -> None:
+    """Run the install rules for their data: the programs they also list are not built, so blanks stand in."""
+    blanks = []
+    try:
+        while True:
+            done = subprocess.run(["cmake", "--install", str(build), "--prefix", str(stage)], capture_output=True,
+                                  text=True, errors="replace")
+            log.write(done.stdout + done.stderr)
+            if not done.returncode:
+                return
+            found = re.search(r'file INSTALL cannot find\s+"([^"]+)"', done.stderr)
+            missing = Path(found[1]).resolve() if found else None
+            if not missing or missing.exists() or not missing.is_relative_to(build.resolve()):
+                raise ValueError(f"cmake failed, see {log.name}")
+            missing.parent.mkdir(parents=True, exist_ok=True)
+            missing.touch()
+            blanks.append(missing)
+    finally:
+        for blank in blanks:
+            blank.unlink(missing_ok=True)
 
 
 def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (), touch: Path | None = None,
@@ -278,7 +308,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 run("clang", "--target=aarch64-linux-android28", f"--sysroot={sysroot}", "-fPIC", "-O2", "-c",
                     project / f"{stem}.c", "-o", objects[-1])
             run(*shared_link(words, objects, str(native / "libmain.so")), cwd=build)
-            run("cmake", "--install", build, "--prefix", stage)
+            install_data(build, stage, log)
             if stage.is_dir():  # a project without install rules ships no data this way
                 shutil.copytree(data_folder(stage), assets / "fca-data")
         for extra in data:
