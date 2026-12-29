@@ -1,3 +1,5 @@
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,3 +81,16 @@ class SdlProjectTest(unittest.TestCase):
         self.assertIsNone(sdlproject.arrow_layout(self.root))
         self.write("keys.c", "int k = SDLK_LEFT;\n")
         self.assertTrue(sdlproject.arrow_layout(self.root)["stick"])
+
+    @unittest.skipUnless(shutil.which("cmake"), "needs cmake")
+    def test_pkg_config_stand_in(self):
+        module = Path(sdlapk.__file__).with_name("compat") / "cmake"
+        config = self.write("sdl/SDL2Config.cmake", "add_library(SDL2::SDL2 INTERFACE IMPORTED)\n")
+        self.write("app/CMakeLists.txt",
+                   "cmake_minimum_required(VERSION 3.16)\nproject(p NONE)\n"
+                   f'set(CMAKE_MODULE_PATH "{module}")\nset(FCA_PKG_CONFIG "" CACHE FILEPATH "" FORCE)\n'
+                   "find_package(PkgConfig REQUIRED)\npkg_check_modules(SDL REQUIRED IMPORTED_TARGET sdl2>=2.0)\n"
+                   "if(NOT TARGET PkgConfig::SDL)\n  message(FATAL_ERROR missing)\nendif()\n")
+        subprocess.run(["cmake", "-S", str(self.root / "app"), "-B", str(self.root / "build"),
+                        f"-DSDL2_DIR={config.parent}", "-DCMAKE_FIND_PACKAGE_PREFER_CONFIG=ON",
+                        "-DCMAKE_MAKE_PROGRAM=/bin/true"], check=True, capture_output=True)
