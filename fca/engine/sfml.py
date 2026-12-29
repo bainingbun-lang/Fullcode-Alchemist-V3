@@ -1,0 +1,213 @@
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import tarfile
+import urllib.request
+from pathlib import Path
+
+from fca.engine import qtapk
+from fca.engines import find_android_jar
+
+_URL = "https://codeload.github.com/SFML/SFML/tar.gz/refs/tags/2.6.2"
+_SHA = "15ff4d608a018f287c6a885db0a2da86ea389e516d2323629e4d4407a7ce047f"
+
+
+def matches(source: Path) -> bool:
+    cmake = source / "CMakeLists.txt"
+    if not cmake.is_file():
+        return False
+    text = re.sub(r"#[^\n]*", "", cmake.read_text(errors="replace")).lower()
+    if re.search(r'(?:find_package\s*\(\s*sfml\s+|sfml_version\s+|fetchcontent_declare\s*\(\s*sfml\b[^)]*git_tag\s+)"?v?3\b', text):
+        return False
+    return bool(re.search(r"\bsfml-(?:graphics|window)\b|find_package\s*\(\s*sfml\s+(?:2\b|(?:required\s+)?components\b)", text))
+
+
+def adapt(root: Path) -> None:
+    stream = root / "src/SFML/System/Android/ResourceStream.cpp"
+    stream.write_text(stream.read_text().replace("m_file = AAssetManager_open", """
+    std::string path(filename);
+    while (path.find("../") == 0 || path.find("./") == 0)
+        path.erase(0, path.find('/') + 1);
+    m_file = AAssetManager_open""").replace("filename.c_str()", "path.c_str()"))
+    window = root / "src/SFML/Window/Android/WindowImplAndroid.cpp"
+    text = window.read_text().replace("namespace sf\n{", """static float scaleX = 1.f;
+static float scaleY = 1.f;
+
+namespace sf
+{""", 1)
+    text = re.sub(r"WindowImplAndroid::singleInstance->m_size.x = .*?;\s*WindowImplAndroid::singleInstance->m_size.y = .*?;", """
+            Vector2u size = singleInstance->m_size;
+            int width = ANativeWindow_getWidth(states.window);
+            int height = ANativeWindow_getHeight(states.window);
+            if (width && height && size.x && size.y)
+            {
+                scaleX = static_cast<float>(size.x) / width;
+                scaleY = static_cast<float>(size.y) / height;
+                ANativeWindow_setBuffersGeometry(states.window, size.x, size.y, 0);
+            }""", text)
+    for axis in "XY":
+        text = text.replace(f"static_cast<int>(AMotionEvent_get{axis}(", f"static_cast<int>(scale{axis} * AMotionEvent_get{axis}(")
+    text = text.replace("WindowImplAndroid::singleInstance->pushEvent(event);", """
+        if ((event.type == Event::TouchBegan || event.type == Event::TouchEnded || event.type == Event::TouchMoved)
+            && event.touch.finger == 0)
+        {
+            Event mouse = {};
+            states.mousePosition = Vector2i(event.touch.x, event.touch.y);
+            if (event.type == Event::TouchMoved)
+            {
+                mouse.type = Event::MouseMoved;
+                mouse.mouseMove.x = event.touch.x;
+                mouse.mouseMove.y = event.touch.y;
+            }
+            else
+            {
+                bool down = event.type == Event::TouchBegan;
+                states.isButtonPressed[Mouse::Left] = down;
+                mouse.type = down ? Event::MouseButtonPressed : Event::MouseButtonReleased;
+                mouse.mouseButton.button = Mouse::Left;
+                mouse.mouseButton.x = event.touch.x;
+                mouse.mouseButton.y = event.touch.y;
+            }
+            singleInstance->pushEvent(mouse);
+        }
+        singleInstance->pushEvent(event);""")
+    text = text.replace("case AKEYCODE_POUND:", "case AKEYCODE_POUND: return Keyboard::Unknown;")
+    for key in ("Up", "Down", "Left", "Right", "Center"):
+        case = f"case AKEYCODE_DPAD_{key.upper()}:"
+        text = text.replace(case, f"{case} return Keyboard::{'Enter' if key == 'Center' else key};")
+    window.write_text(text)
+
+
+def runtime(cache: Path, flags: list[str], jobs: int, run) -> tuple[Path, Path]:
+    root = cache / "SFML-2.6.2"
+    build = cache / "build"
+    if not (root / ".adapted").exists():
+        cache.mkdir(parents=True, exist_ok=True)
+        archive = cache / "sfml.tar.gz"
+        if not archive.exists():
+            urllib.request.urlretrieve(_URL, archive)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != _SHA:
+            archive.unlink()
+            raise ValueError("SFML 2.6.2 SHA256 mismatch")
+        with tarfile.open(archive) as package:
+            package.extractall(cache, filter="data")
+        adapt(root)
+        (root / ".adapted").touch()
+    run("cmake", "-S", root, "-B", build, *flags, "-DBUILD_SHARED_LIBS=ON")
+    run("cmake", "--build", build, "-j", jobs)
+    return root, build / "lib"
+
+
+def configure(ndk: Path) -> list[str]:
+    return [f"-DCMAKE_TOOLCHAIN_FILE={ndk}/build/cmake/android.toolchain.cmake", "-DANDROID_ABI=arm64-v8a",
+            "-DANDROID_PLATFORM=android-28", "-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release"]
+
+
+def manifest(name: str) -> str:
+    return f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="org.fca.sfml.{name}" android:versionCode="1" android:versionName="1">
+    <uses-feature android:glEsVersion="0x00010001"/>
+    <application android:hasCode="false" android:extractNativeLibs="true" android:label="{name}"
+        android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+        <activity android:name="android.app.NativeActivity" android:exported="true"
+            android:screenOrientation="sensorLandscape" android:configChanges="keyboardHidden|orientation|screenSize">
+            <meta-data android:name="android.app.lib_name" android:value="main"/>
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>"""
+
+
+def assets(source: Path, dest: Path) -> None:
+    extensions = {".ttf", ".otf", ".png", ".jpg", ".jpeg", ".bmp", ".ogg", ".wav", ".flac", ".mp3"}
+    for item in source.iterdir():
+        if item.is_symlink():
+            continue
+        if item.is_dir() and item.name.lower() in {"assets", "resources", "res", "data", "fonts", "textures", "sounds", "images", "music"}:
+            for path in item.rglob("*"):
+                if path.is_file() and not path.is_symlink() and path.resolve().is_relative_to(source.resolve()):
+                    target = dest / path.relative_to(source)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(path, target)
+        elif item.is_file() and (item.suffix.lower() in extensions or item.stem.lower() in {"license", "copying"}):
+            shutil.copyfile(item, dest / item.name)
+
+
+def prepare(source: Path, dest: Path) -> None:
+    shutil.copytree(source, dest, symlinks=True, ignore=shutil.ignore_patterns(".git"))
+    for cmake in dest.rglob("CMakeLists.txt"):
+        if cmake.is_symlink() or not cmake.is_file():
+            continue
+        original = cmake.read_bytes()
+
+        def pinned(match):
+            block = match[0]
+            if re.search(rb'(?i)\bGIT_TAG\s+"?[a-f0-9]{40}\b', block):
+                return re.sub(rb"(?i)\bGIT_SHALLOW\s+(TRUE|ON|1)\b", b"GIT_SHALLOW FALSE", block)
+            return block
+
+        updated = re.sub(rb"(?i)\bFetchContent_Declare\s*\([^)]*\)", pinned, original)
+        if updated != original:
+            cmake.write_bytes(updated)
+
+
+def package(source: Path, output: Path, jobs: int) -> Path:
+    jar = find_android_jar()
+    if not jar or not os.environ.get("ANDROID_NDK_HOME"):
+        raise ValueError("SFML requires ANDROID_JAR and ANDROID_NDK_HOME")
+    ndk = Path(os.environ["ANDROID_NDK_HOME"]).resolve()
+    host = ndk / "toolchains/llvm/prebuilt/linux-x86_64"
+    if not host.is_dir():
+        raise ValueError("SFML requires the Linux x86_64 Android NDK")
+    version = hashlib.sha256((ndk / "source.properties").read_bytes()).hexdigest()[:10]
+    cache = qtapk.deps().resolve() / f"sfml-2.6.2-{version}"
+    flags = configure(ndk)
+    output.mkdir(parents=True, exist_ok=True)
+    build = output / "app"
+    shim = output / "sfml"
+    shim.mkdir()
+    (shim / "CMakeLists.txt").touch()
+    (shim / "SFMLConfig.cmake").write_text("set(SFML_FOUND TRUE)\n")
+    (shim / "SFMLConfigVersion.cmake").write_text(
+        "set(PACKAGE_VERSION 2.6.2)\nif(NOT PACKAGE_FIND_VERSION VERSION_GREATER PACKAGE_VERSION)\n"
+        "set(PACKAGE_VERSION_COMPATIBLE TRUE)\nendif()\n")
+    with (output / "sfml.log").open("w") as log:
+        def run(*args):
+            if subprocess.run(list(map(str, args)), stdout=log, stderr=subprocess.STDOUT).returncode:
+                raise ValueError(f"{args[0]} failed, see {log.name}")
+
+        root, lib = runtime(cache, flags, jobs, run)
+        hook = Path(__file__).with_name("compat") / "sfml.cmake"
+        prepare(source, output / "source")
+        run("cmake", "-S", output / "source", "-B", build, *flags, f"-DCMAKE_PROJECT_INCLUDE={hook}",
+            f"-DFCA_LIB={lib}", f"-DFCA_SFML={root}", f"-DFETCHCONTENT_SOURCE_DIR_SFML={shim}",
+            f"-DSFML_DIR={shim}", "-DBUILD_TESTING=OFF")
+        run("cmake", "--build", build, "-j", jobs)
+        apps = list((build / "apps").glob("lib*.so"))
+        if len(apps) != 1:
+            raise ValueError(f"expected one SFML application, found {len(apps)}")
+        name = "app_" + re.sub("[^a-z0-9_]", "_", apps[0].stem[3:].lower())
+        native = output / "native"
+        native.mkdir()
+        shutil.copyfile(apps[0], native / "libmain.so")
+        qtapk.bundle_needed(native, lib)
+        qtapk.bundle_needed(native, root / "extlibs/libs-android/arm64-v8a")
+        shutil.copy2(host / "sysroot/usr/lib/aarch64-linux-android/libc++_shared.so", native)
+        for shared in native.glob("*.so"):
+            run(host / "bin/llvm-strip", "--strip-unneeded", shared)
+        data = output / "assets"
+        data.mkdir()
+        assets(source, data)
+        shutil.copyfile(root / "license.md", data / "SFML-license.md")
+        xml = output / "AndroidManifest.xml"
+        xml.write_text(manifest(name))
+        apk = output / f"{name}.apk"
+        qtapk.assemble(run, output, apk, xml, jar, output / "dex", native, data)
+        return apk
