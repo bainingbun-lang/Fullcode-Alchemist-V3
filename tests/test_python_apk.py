@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -49,6 +50,25 @@ class PythonApkTests(unittest.TestCase):
         source = write(self.root / "t", {"main.py": "import os, numpy as np\nfrom loguru import logger\nimport helper\n"
                                                     "import tkinter\n", "helper.py": ""})
         self.assertEqual(pythonapk.third_party(source), ["loguru", "numpy"])
+
+    def test_source_copy_and_direct_zip_exclude_links_and_private_files(self):
+        outside = write(self.root / "outside", {"private.py": "import pygame"})
+        source = write(self.root / "source", {"app.py": "import tkinter", "data/icon.png": "ok",
+                                              ".env": "private", ".git/config": "private", ".venv/a.py": "import pygame",
+                                              "keys/debug.JKS": "private", "signing.keystore": "private",
+                                              "data/auth.pem": "private", "credentials.json": "private"})
+        (source / "main.py").symlink_to(outside / "private.py")
+        (source / "alias").symlink_to(outside, target_is_directory=True)
+        self.assertEqual(pythonapk.kind(source), "tkinter")
+        self.assertEqual(pygame.candidates(source, "tkinter"), ["app.py"])
+        game = self.root / "game"
+        shutil.copytree(source, game, ignore=pygame.excluded_game_files)
+        self.assertEqual({p.relative_to(game).as_posix() for p in game.rglob("*") if p.is_file()},
+                         {"app.py", "data/icon.png"})
+        target = self.root / "python.zip"
+        pygame._python_zip(self.root / "rt", source, "app.py", target)
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(set(archive.namelist()), {"entry.txt", "game/app.py", "game/data/icon.png"})
 
     def test_unzips_a_folder_the_code_reads(self):
         source = write(self.root / "z", {"main.py": "open('img/a.gif')\n"})

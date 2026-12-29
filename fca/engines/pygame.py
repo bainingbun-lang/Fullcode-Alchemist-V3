@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -36,8 +37,30 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 """
 
 
+def excluded_game_files(folder, names):
+    excluded = set()
+    for name in names:
+        path = Path(folder) / name
+        lower = name.lower()
+        if (path.is_symlink() or not (path.is_file() or path.is_dir())
+                or lower.startswith(".") or lower in {"__pycache__", "venv", "credentials.json", "local.properties",
+                                                       "id_rsa", "id_ed25519", "id_dsa", "id_ecdsa"}
+                or lower.endswith((".apk", ".keystore", ".jks", ".pem", ".key", ".p12", ".pfx", ".env"))):
+            excluded.add(name)
+    return excluded
+
+
+def _game_files(source: Path, suffix: str = ""):
+    for folder, dirs, files in os.walk(source):
+        files = [name for name in files if name.endswith(suffix)]
+        excluded = excluded_game_files(folder, dirs + files)
+        dirs[:] = sorted(set(dirs) - excluded)
+        for name in sorted(set(files) - excluded):
+            yield Path(folder) / name
+
+
 def _python_files(source: Path):
-    for path in sorted(Path(source).rglob("*.py")):
+    for path in _game_files(source, ".py"):
         if not any(part.startswith(".") or part in SKIP_DIRS for part in path.relative_to(source).parts[:-1]):
             yield path
 
@@ -56,7 +79,7 @@ def detect(source: Path) -> dict | None:
 def candidates(source: Path, module: str = "pygame") -> list[str]:
     source = Path(source)
     for name in ENTRY_NAMES:
-        if (source / name).is_file():
+        if not (source / name).is_symlink() and (source / name).is_file():
             return [name]
     files = list(_python_files(source))
     users = set(imports(source, module))
@@ -163,7 +186,8 @@ def prepare_runtime(pygame_build: Path, output: Path, lib_dir: Path | None = Non
 
 
 def _zip_tree(archive: zipfile.ZipFile, base: Path, prefix: str) -> None:
-    for path in sorted(base.rglob("*")):
+    paths = _game_files(base) if prefix == "game/" else sorted(base.rglob("*"))
+    for path in paths:
         if path.is_file() and "__pycache__" not in path.parts:
             archive.write(path, prefix + path.relative_to(base).as_posix())
 

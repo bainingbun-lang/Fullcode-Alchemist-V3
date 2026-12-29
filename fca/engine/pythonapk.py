@@ -88,20 +88,22 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
     chosen = entry is not None
     entry = entry or choose_entry(source, route)
     script = source / (entry[3:].replace(".", "/") if entry.startswith("-m ") else entry)
-    if not script.exists() or not script.resolve().is_relative_to(source.resolve()):
+    if (not script.is_relative_to(source) or ".." in script.relative_to(source).parts
+            or not script.exists() or not script.resolve().is_relative_to(source.resolve())):
         raise ValueError(f"--entry is not inside the source: {entry}")
-    runtime = pyrt.build(Path(ndk).resolve(), jobs)
     output.mkdir(parents=True, exist_ok=True)
     name = source.resolve().name
     apk = output / f"{pygame.package_id(name).rsplit('.', 1)[1]}.apk"
     with tempfile.TemporaryDirectory(prefix="fca-python-") as temporary:
         game = Path(temporary) / "game"
-        shutil.copytree(source, game, ignore=shutil.ignore_patterns(".git", "__pycache__", "*.apk"),
-                        ignore_dangling_symlinks=True)
+        shutil.copytree(source, game, ignore=pygame.excluded_game_files)
+        if not (game / script.relative_to(source)).exists():
+            raise ValueError(f"--entry is excluded from the APK: {entry}")
+        runtime = pyrt.build(Path(ndk).resolve(), jobs)
         unpack_data(game)
         extra = Path(temporary) / "site"
         shutil.copytree(SHIMS, extra, ignore=shutil.ignore_patterns("__pycache__"))
-        for module in third_party(source):
+        for module in third_party(game):
             if module in pyrt.WHEELS:
                 print(f"adding {', '.join(pyrt.wheel(module, extra))}")
             else:
