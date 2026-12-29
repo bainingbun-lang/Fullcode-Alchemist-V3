@@ -32,6 +32,21 @@ def manifest_options(report: dict) -> tuple[str, str]:
     return manifest_permissions_xml(permissions), orientation
 
 
+def _bundle_runtime(directory: Path, runtime: Path) -> None:
+    name = "libc++_shared.so"
+    if (directory / name).is_file():
+        return
+    for library in sorted(directory.glob("*.so")):
+        dynamic = subprocess.run(["llvm-readelf", "-d", str(library)], text=True, capture_output=True)
+        if dynamic.returncode:
+            raise ValueError(f"Cannot inspect {library.name}: {dynamic.stderr.strip()}")
+        if any("NEEDED" in line and f"[{name}]" in line for line in dynamic.stdout.splitlines()):
+            if not (runtime / name).is_file():
+                raise ValueError(f"{library.name} needs {name} but it is missing: {runtime / name}")
+            shutil.copy2(runtime / name, directory / name)
+            return
+
+
 def build_android(workspace: Path, *, output: Path, sdl_library: Path,
                   sdl_include: Path, gfx_include: Path, gfx_library: Path, sysroot: Path,
                   android_jar: Path, revision: str | None = None,
@@ -254,14 +269,7 @@ def build_android(workspace: Path, *, output: Path, sdl_library: Path,
     shutil.copy2(main_lib, stage / f"lib/{arch.name}/libmain.so")
     for library in bundle:
         shutil.copy2(library, stage / f"lib/{arch.name}" / Path(library).name)
-    dynamic = subprocess.run(["llvm-readelf", "-d", str(sdl_library)], text=True, capture_output=True, check=False)
-    if dynamic.returncode:
-        raise ValueError(f"Cannot inspect SDL2 shared library: {dynamic.stderr.strip()}")
-    if "libc++_shared.so" in dynamic.stdout:
-        stl = Path(sysroot) / f"usr/lib/{arch.triple}/libc++_shared.so"
-        if not stl.is_file():
-            raise ValueError(f"SDL2 needs libc++_shared.so but it is missing: {stl}")
-        shutil.copy2(stl, stage / f"lib/{arch.name}/libc++_shared.so")
+    _bundle_runtime(stage / "lib" / arch.name, Path(sysroot) / "usr/lib" / arch.triple)
     shutil.copy2(dex_dir / "classes.dex", stage / "classes.dex")
     aligned = build / "aligned.apk"
     unsigned_full = build / "unsigned-full.apk"
