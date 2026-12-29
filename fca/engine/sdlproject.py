@@ -20,7 +20,7 @@ _LITERAL = re.compile(r'"((?:[^"\\\n]|\\\\|\\.)+)"')
 _GENERIC_NAMES = {"main", "game", "app", "program", "a", "output", "out"}
 _SKIPPED_SUFFIXES = _UNITS | _HEADERS | {
     ".dll", ".exe", ".o", ".obj", ".lib", ".a", ".so", ".dylib", ".pdb", ".ilk", ".aps", ".rc", ".res", ".sln",
-    ".vcxproj", ".filters", ".user", ".suo", ".mk",
+    ".vcxproj", ".filters", ".user", ".suo", ".mk", ".cmake", ".md",
 }
 _SKIPPED_NAMES = {"makefile", "gnumakefile", "meson.build", "cmakelists.txt", "readme.md", "license"}
 _MAX_DATA = 512 * 1024 * 1024
