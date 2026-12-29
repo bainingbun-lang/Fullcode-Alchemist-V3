@@ -115,11 +115,12 @@ def build_model(root: Path, work: Path, *, program: str | None = None, trust: bo
                 return model
         else:
             notes.append("CMake was not executed; pass --trust to use the real build system")
-    report = analyze_project(root)
+    report = analyze_project(root, port=True)
     targets = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]
                and (not program or t["name"] == program)]
     if len(targets) != 1:
         raise ValueError("cannot determine the program to build; use --program or --source-file. " + "; ".join(notes))
     target = targets[0]
     return Model(target["name"], tuple(target["sources"]), tuple(target.get("include_dirs", [])),
-                 tuple(target.get("defines", [])), (), "static analysis", tuple(notes))
+                 tuple(target.get("defines", [])), tuple(target.get("make_libraries", [])),
+                 "static analysis", tuple(notes))

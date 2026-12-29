@@ -290,7 +290,7 @@ def _msbuild_target(root: Path, project_path: Path, parsed: dict) -> dict:
     }
 
 
-def analyze_project(root: Path, make_vars: dict[str, str] | None = None) -> dict:
+def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port: bool = False) -> dict:
     root = Path(root)
     if not root.is_dir():
         raise ValueError(f"Project root is not a directory: {root}")
@@ -352,7 +352,7 @@ def analyze_project(root: Path, make_vars: dict[str, str] | None = None) -> dict
             base = makefile_path.parent.relative_to(root).as_posix()
             prefix = "" if base == "." else base + "/"
             local_files = {posixpath.relpath(name, base) if base != "." else name for name in known}
-            made = analyze_make_project(makefile_text, local_files, make_vars)
+            made = analyze_make_project(makefile_text, local_files, make_vars, port=port)
             for item in made["targets"]:
                 item["sources"] = sorted(posixpath.normpath(posixpath.join(prefix, source))
                                           for source in item["sources"])

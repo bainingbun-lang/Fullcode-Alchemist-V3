@@ -11,6 +11,7 @@ from fca.analysis.make_variables import (
     _delimiter_end,
     _expand,
     _without_comment,
+    _wildcard,
     _condition,
     _percent_parts,
     _pattern_stem,
@@ -37,7 +38,7 @@ def _rule_tokens(line: str):
 
 
 def _rule_header(
-    line: str, variables: dict[str, str], files: Set[str],
+    line: str, variables: dict[str, str], files: Set[str], *, port: bool = False,
 ) -> tuple[str, list[str], bool, list[str] | None] | None:
     tokens = _rule_tokens(line)
     separator = next(tokens, None)
@@ -63,7 +64,7 @@ def _rule_header(
             return None
         name = targets[0]
         pattern = "%" in name
-        if not pattern and name.endswith(_NON_PROGRAM_SUFFIXES):
+        if not pattern and name.endswith(_NON_PROGRAM_SUFFIXES) and not (port and name.endswith(".o")):
             return None
         dependency_start = separator.end()
         end_token = remainder
@@ -73,11 +74,11 @@ def _rule_header(
     dependency_end = end_token.start() if end_token is not None else len(line)
     words = _expand(line[dependency_start:dependency_end], variables, files).replace("|", " ").split()
     inputs = list(dict.fromkeys(
-        word for word in words if word.endswith(".o") or pattern and word.endswith(_SOURCE_EXTENSIONS)
+        word for word in words if word.endswith(".o") or (pattern or port) and word.endswith(_SOURCE_EXTENSIONS)
     ))
     if pattern and inputs:
         return name, inputs, True, static_targets
-    if inputs:
+    if inputs or (port and not pattern):
         return name, inputs, False, None
     return None
 
@@ -130,14 +131,59 @@ def _links_program(name: str, recipe: list[str]) -> bool:
     return has_output
 
 
+def _object_source(word: str, rules: list, files: Set[str]) -> str:
+    if word.endswith(".o"):
+        for pattern, source, targets in rules:
+            if targets is not None and word not in targets:
+                continue
+            stem = _pattern_matches(word, pattern)
+            if stem is not None:
+                candidate = source.replace("%", stem, 1).removeprefix("./")
+                if candidate in files:
+                    return candidate
+    return word
+
+
+def _direct_link(name: str, inputs: list[str], lines: list[str], files: Set[str]) -> dict | None:
+    for line in lines:
+        try:
+            words = shlex.split(line)
+        except ValueError:
+            continue
+        if "-c" in words or "-shared" in words or "-o" not in words:
+            continue
+        index = words.index("-o")
+        if index + 1 >= len(words):
+            continue
+        output = words[index + 1]
+        if output == "$@":
+            output = name
+        if output != name and name not in {"all", "default", "build", "release", "debug"}:
+            continue
+        if not output or "$" in output or output.endswith(_NON_PROGRAM_SUFFIXES):
+            continue
+        objects = []
+        for word in inputs + words[:index] + words[index + 2:]:
+            if word.startswith("-") or not word.endswith((*_SOURCE_EXTENSIONS, ".o")):
+                continue
+            if "*" in word or "?" in word:
+                objects.extend(_wildcard(word.removeprefix("./"), files).split())
+            else:
+                objects.append(word)
+        if objects:
+            return {"name": output, "objects": list(dict.fromkeys(objects)), "flags": words}
+    return None
+
+
 def find_make_programs(
-    text: str, overrides: dict[str, str] | None = None, files: Set[str] | None = None,
+    text: str, overrides: dict[str, str] | None = None, files: Set[str] | None = None, *, port: bool = False,
 ) -> list[dict]:
     files = files if files is not None else frozenset()
     overrides = dict(overrides or {})
     overrides.setdefault("UNAME_S", "Linux")
     variables = expand_make_variables(text, overrides, files)
     programs = {}
+    object_rules = []
     header = None
     recipe: list[tuple[str, bool]] = []
     header_active = True
@@ -148,17 +194,22 @@ def find_make_programs(
         if header is None:
             return
         name, inputs, pattern, target_names = header
-        if pattern and not header_active:
+        if (pattern or port) and not header_active:
             return
-        recipe_lines = [line for line, selected in recipe if selected or not pattern]
-        if pattern:
-            for program_name, sources in sorted(
-                _pattern_programs(name, inputs, files, target_names).items()
-            ):
-                if program_name not in programs and _links_program(program_name, recipe_lines):
-                    programs[program_name] = {"name": program_name, "objects": sources}
-        elif name not in programs and _links_program(name, recipe_lines):
-            programs[name] = {"name": name, "objects": inputs}
+        recipe_lines = [line for line, selected in recipe if selected or not (pattern or port)]
+        if port and name.endswith(".o"):
+            for source in inputs:
+                if source.endswith(_SOURCE_EXTENSIONS):
+                    object_rules.append((name, source, target_names))
+            return
+        candidates = _pattern_programs(name, inputs, files, target_names) if pattern else {name: inputs}
+        for program_name, sources in sorted(candidates.items()):
+            if port:
+                program = _direct_link(program_name, sources, recipe_lines, files)
+                if program:
+                    programs.setdefault(program["name"], program)
+            elif program_name not in programs and _links_program(program_name, recipe_lines):
+                programs[program_name] = {"name": program_name, "objects": sources}
 
     lines = _CONTINUATION.sub(r"\1 ", text).splitlines()
     for raw in chain(lines, (None,)):
@@ -195,7 +246,10 @@ def find_make_programs(
         recipe.clear()
         if raw is None or raw.startswith("\t"):
             continue
-        header = _rule_header(line, variables, files)
+        header = _rule_header(line, variables, files, port=port)
         header_active = active
 
+    if port and object_rules:
+        for program in programs.values():
+            program["objects"] = [_object_source(word, object_rules, files) for word in program["objects"]]
     return list(programs.values())
