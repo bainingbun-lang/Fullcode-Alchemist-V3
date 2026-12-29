@@ -10,7 +10,7 @@ from pathlib import Path
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
 from fca.engine import jme, profiles, raylib, rustapk, sdlproject, sfml, swing, terminal
-from fca.engine.native import survey
+from fca.engine.native import _USES_SDL2, survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
 
@@ -49,7 +49,8 @@ def choose(source: Path) -> str:
     if engine:
         return engine["engine"]
     if any((source / name).is_file() for name in _GRADLE):
-        if swing.detect(source) and not _contains(source, "*.gradle*", r"com\.android|libs\.plugins\.android"):
+        if (swing.detect(source) and not any(source.rglob("AndroidManifest.xml"))
+                and not _contains(source, "*.gradle*", r"com\.android|libs\.plugins\.android")):
             return "swing"
         return "gradle"
     if rustapk.project_root(source):
@@ -158,7 +159,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             failure = error
         # small SDL2 programs written for Windows are what the port route is for
-        if defines or not _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*SDL2\b|pkg_check_modules\s*\([^)]*\bsdl2\b"):
+        if defines or not _contains(source, "CMakeLists.txt", _USES_SDL2):
             raise failure
         print(f"{failure}\ntrying the port route")
         output = output / "port"

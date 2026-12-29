@@ -33,8 +33,9 @@ _SHORTCUT = re.compile(r"setMnemonic\([^;]*;|getKeyStroke\([^;]*?(?:CTRL|META|AL
 _LISTENS = re.compile(r"\b(?:KeyListener|KeyAdapter|getInputMap|addKeyListener)\b")
 _TYPES = re.compile(r"\bgetKeyChar\s*\(|\bkeyTyped\s*\([^)]*\)\s*\{\s*[^\s}]")
 _RIGHT_CLICK = re.compile(r"\b(?:BUTTON3|BUTTON3_MASK|BUTTON3_DOWN_MASK|isRightMouseButton|isMetaDown|isPopupTrigger)\b")
-_NETWORK = re.compile(r"\bjava\.net\.(?:Socket|ServerSocket|DatagramSocket|\*)|\.openConnection\s*\(|\.openStream\s*\(\s*\)")
 _SOCKET = re.compile(r"\bnew\s+(?:Socket|ServerSocket|DatagramSocket)\b|\.openConnection\s*\(")
+_STREAM = re.compile(r"\.openStream\s*\(")
+_WEB = re.compile(r"\"(?:https?|ftp)://")
 _MANIFEST = """<manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="{identifier}" android:versionCode="1" android:versionName="1">
 {permissions}    <application android:label={label} android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen"
@@ -63,7 +64,8 @@ def _files(root: Path):
     for path in sorted(root.rglob("*")):
         if path.is_symlink() or not path.is_file():
             continue
-        if any(part in _SKIPPED or part.startswith(".") for part in path.relative_to(root).parts[:-1]):
+        parts = path.relative_to(root).parts
+        if any(part in _SKIPPED for part in parts[:-1]) or any(part.startswith(".") for part in parts):
             continue
         yield path
 
@@ -144,9 +146,12 @@ def resources(root: Path, found: list[tuple[Path, str, str]]) -> dict[str, Path]
 
     roots = sorted({_source_root(path, code) for path, _, code in found})
     for base in roots:
-        for path in _files(base):
+        folder, prefix = base, ""
+        if not base.is_relative_to(root):
+            folder, prefix = root, root.relative_to(base).as_posix() + "/"
+        for path in _files(folder):
             if path.suffix.lower() not in (".java", ".class", ".jar"):
-                add(path.relative_to(base).as_posix(), path)
+                add(prefix + path.relative_to(folder).as_posix(), path)
     for path in _files(root):
         if path.suffix.lower() in _MEDIA:
             add(path.relative_to(root).as_posix(), path)
@@ -184,7 +189,8 @@ def prepare(source: Path, work: Path) -> tuple[list[str], dict, list]:
 def manifest(source: Path, names: list[str], found: list) -> str:
     label = names[0].split(".")[-1] if len(names) == 1 else source.name
     identifier = "org.fca.swing.app" + hashlib.sha256("\n".join(names).encode()).hexdigest()[:12]
-    online = any(_SOCKET.search(code) for _, _, code in found)
+    online = any(_SOCKET.search(code) for _, _, code in found) or (
+        any(_STREAM.search(code) for _, _, code in found) and any(_WEB.search(text) for _, text, _ in found))
     permissions = '    <uses-permission android:name="android.permission.INTERNET"/>\n' if online else ""
     return _MANIFEST.format(identifier=identifier, label=quoteattr(label), permissions=permissions)
 

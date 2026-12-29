@@ -96,6 +96,26 @@ class SwingApkTests(unittest.TestCase):
             package = re.match(r"package ([\w.]+);", path.read_text())[1]
             self.assertEqual(path.parent.relative_to(runtime).as_posix(), package.replace(".", "/"), path.name)
 
+    def test_a_package_that_reaches_above_the_project_packs_nothing_outside(self):
+        outer = self.project({"private.txt": "p", "proj/Game.java": GAME.replace("package game;", "package OUTER.proj;"),
+                              "proj/a.png": "x", "proj/.env": "k"})
+        root = outer / "proj"
+        (root / "Game.java").write_text(GAME.replace("package game;", f"package {outer.name}.proj;"))
+        packed = swing.resources(root, swing.sources(root))
+        self.assertTrue(all(path.is_relative_to(root) for path in packed.values()))
+        self.assertIn(f"{outer.name}/proj/a.png", packed)
+        self.assertFalse(any(name.endswith(".env") for name in packed))
+
+    def test_a_download_from_a_web_address_asks_for_internet(self):
+        code = 'class A { void f() throws Exception { new URL("https://example.org/a").openStream(); } }'
+        online = self.project({"A.java": code})
+        self.assertIn("android.permission.INTERNET", swing.manifest(online, ["A"], swing.sources(online)))
+
+    def test_a_gradle_project_with_an_android_manifest_stays_gradle(self):
+        source = self.project({"build.gradle": "plugins { alias(libs.plugins.agp) }", "Game.java": GAME,
+                               "app/src/main/AndroidManifest.xml": "<manifest/>"})
+        self.assertEqual(choose(source), "gradle")
+
 
 if __name__ == "__main__":
     unittest.main()
