@@ -65,6 +65,7 @@ def _library(root: Path, deps: Path) -> Path:
 
 
 _SHIM = Path(__file__).parent / "ports/raylib/assets.c"
+_KEYS = _SHIM.with_name("keys.c")
 _TEST_UNIT = re.compile(r'^tests?$|^test[_-]|[_-]tests?$', re.I)
 
 
@@ -103,6 +104,32 @@ def _depth(files: list[Path], root: Path) -> int:
                 if ".." not in rest.split("/") and (root / rest).exists():
                     depth = max(depth, len(up) // 3)
     return depth
+
+
+_DIRECTIONS = (("LEFT", "A", "<"), ("RIGHT", "D", ">"), ("DOWN", "S", "v"), ("UP", "W", "^"))
+_CODES = {"SPACE": 32, "ENTER": 257, "LEFT": 263, "RIGHT": 262, "DOWN": 264, "UP": 265,
+          **{c: ord(c) for c in "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"}}
+
+
+def _buttons(files: list[Path]) -> list[tuple[int, str, int]]:
+    used, polled = [], False
+    for path in files:
+        if path.suffix.lower() not in _CODE:
+            continue
+        code = _uncomment(path.read_text(errors="replace"))
+        polled |= bool(re.search(r"\bIsKey(?:Down|Pressed|Released|Up)\b", code))
+        used += [name for name in re.findall(r"\bKEY_(\w+)", code) if name in _CODES and name not in used]
+    if not polled:
+        return []
+    found, covered = [], set()
+    for cell, (arrow, letter, label) in enumerate(_DIRECTIONS):
+        name = arrow if arrow in used else letter if letter in used and {"A", "D"} & set(used) else None
+        if name:
+            found.append((_CODES[name], label, cell))
+            covered |= {arrow, letter}
+    actions = sorted((name for name in dict.fromkeys(used) if name not in covered),
+                     key=lambda name: (name != "SPACE", name != "ENTER", name))[:6]
+    return found + [(_CODES[name], name, 4 + slot) for slot, name in enumerate(actions)]
 
 
 def _manifest(name: str) -> str:
@@ -151,6 +178,14 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     if extracting:
         runtime.append(_SHIM)
 
+    buttons = _buttons(files)
+    keypad = []
+    if buttons and "PlayAutomationEvent" in (library / "raylib.h").read_text(errors="replace"):
+        runtime.append(_KEYS)
+        codes, labels, cells = zip(*buttons)
+        keypad = [f"-DFCA_KEYS={','.join(map(str, codes))}", "-DFCA_LABELS=" + ",".join(f'"{x}"' for x in labels),
+                  f"-DFCA_CELLS={','.join(map(str, cells))}"]
+
     def run(*args):
         try:
             subprocess.run(args, check=True, cwd=work)
@@ -165,14 +200,14 @@ def package(root: Path, output: Path, jobs: int) -> Path:
         if index >= len(runtime):
             headers.extend([aliases, *includes, *wrapper])
         run("clang++" if cpp else "clang", *flags, "-std=gnu++17" if cpp else "-std=gnu11",
-            "-fPIC", "-O2", f"-DFCA_DEPTH={depth}", "-DPLATFORM_ANDROID", "-DGRAPHICS_API_OPENGL_ES2",
+            "-fPIC", "-O2", f"-DFCA_DEPTH={depth}", *(keypad if source == _KEYS else []), "-DPLATFORM_ANDROID", "-DGRAPHICS_API_OPENGL_ES2",
             *(f"-I{folder}" for folder in headers), "-c", source, "-o", obj)
         return obj
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         objects = list(pool.map(compile_unit, enumerate(runtime + units)))
     run("clang++", *flags, "-shared", "-static-libstdc++", "-Wl,--no-undefined", "-Wl,-z,max-page-size=16384",
-        *(["-Wl,--wrap=main"] if extracting else []), *objects, "-landroid", "-llog", "-lEGL", "-lGLESv2", "-lOpenSLES", "-ldl", "-lm", "-latomic",
+        *(["-Wl,--wrap=main"] if extracting else []), *(["-Wl,--wrap=EndDrawing"] if keypad else []), *objects, "-landroid", "-llog", "-lEGL", "-lGLESv2", "-lOpenSLES", "-ldl", "-lm", "-latomic",
         "-o", native / "libmain.so")
     manifest = work / "AndroidManifest.xml"
     manifest.write_text(_manifest(root.name))

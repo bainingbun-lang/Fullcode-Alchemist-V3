@@ -127,6 +127,13 @@ void android_main(void) { main(); }
         source = self.write("src/main.cpp", 'auto a = "../res/a.png"; auto b = "../../nothing"; // "../../res/a.png"')
         self.assertEqual(raylib._depth([source], self.root), 1)
 
+    def test_touch_buttons(self):
+        source = self.write("src/main.cpp", "IsKeyDown(KEY_A); IsKeyDown(KEY_LEFT); IsKeyDown(KEY_D);"
+                                            "IsKeyPressed(KEY_P); IsKeyPressed(KEY_SPACE); // KEY_Q")
+        self.assertEqual(raylib._buttons([source]), [(263, "<", 0), (68, ">", 1), (32, "SPACE", 4), (80, "P", 5)])
+        source.write_text("int key = KEY_SPACE;")
+        self.assertEqual(raylib._buttons([source]), [])
+
     def test_wrapper_headers(self):
         self.write("src/main.cpp", '#include "raylib-cpp.hpp"\nint main() {}')
         self.assertTrue(raylib.detect(self.root))
