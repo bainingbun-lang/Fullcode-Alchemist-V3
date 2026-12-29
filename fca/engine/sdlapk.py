@@ -133,6 +133,43 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 """
 
 
+# desktop games draw at the size of the window they ask for, which on a phone is a corner of the screen: the
+# window goes full screen and that size is stretched over it, keeping its shape
+_SCREEN = """typedef struct SDL_Window SDL_Window;
+typedef struct SDL_Renderer SDL_Renderer;
+SDL_Window *__real_SDL_CreateWindow(const char *, int, int, int, int, unsigned);
+SDL_Renderer *__real_SDL_CreateRenderer(SDL_Window *, int, unsigned);
+void __real_SDL_SetWindowSize(SDL_Window *, int, int);
+SDL_Renderer *SDL_GetRenderer(SDL_Window *);
+int SDL_RenderSetLogicalSize(SDL_Renderer *, int, int);
+static int width, height;
+
+SDL_Window *__wrap_SDL_CreateWindow(const char *title, int x, int y, int w, int h, unsigned flags)
+{
+    width = w;
+    height = h;
+    return __real_SDL_CreateWindow(title, x, y, w, h, flags | 0x1001u);  /* SDL_WINDOW_FULLSCREEN_DESKTOP */
+}
+
+SDL_Renderer *__wrap_SDL_CreateRenderer(SDL_Window *window, int index, unsigned flags)
+{
+    SDL_Renderer *renderer = __real_SDL_CreateRenderer(window, index, flags);
+    if (renderer && width > 0 && height > 0) SDL_RenderSetLogicalSize(renderer, width, height);
+    return renderer;
+}
+
+void __wrap_SDL_SetWindowSize(SDL_Window *window, int w, int h)
+{
+    __real_SDL_SetWindowSize(window, w, h);
+    SDL_Renderer *renderer = SDL_GetRenderer(window);
+    width = w;
+    height = h;
+    if (renderer && w > 0 && h > 0) SDL_RenderSetLogicalSize(renderer, w, h);
+}
+"""
+_SCREEN_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in ("CreateWindow", "CreateRenderer", "SetWindowSize"))
+
+
 def link_command(build: Path, library: str = "libSDL") -> list[str]:
     """The line that links the one executable of the project that uses the library, tests aside."""
     commands = subprocess.run(["ninja", "-C", str(build), "-t", "commands"], check=True, text=True,
@@ -302,12 +339,17 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 shutil.make_archive(str(assets / "data"), "zip", output / "source/data")
         else:
             objects = []
-            for stem, source in (("fca_entry", entry_source(env)), ("fca_log", _stdio_log_source())):
+            sources = [("fca_entry", entry_source(env)), ("fca_log", _stdio_log_source())]
+            wraps = ()
+            if "SDL2" in sdl.name:
+                sources.append(("fca_screen", _SCREEN))
+                wraps = _SCREEN_WRAPS
+            for stem, source in sources:
                 (project / f"{stem}.c").write_text(source)
                 objects.append(str(project / f"{stem}.o"))
                 run("clang", "--target=aarch64-linux-android28", f"--sysroot={sysroot}", "-fPIC", "-O2", "-c",
                     project / f"{stem}.c", "-o", objects[-1])
-            run(*shared_link(words, objects, str(native / "libmain.so")), cwd=build)
+            run(*shared_link(words, objects, str(native / "libmain.so")), *wraps, cwd=build)
             install_data(build, stage, log)
             if stage.is_dir():  # a project without install rules ships no data this way
                 shutil.copytree(data_folder(stage), assets / "fca-data")
