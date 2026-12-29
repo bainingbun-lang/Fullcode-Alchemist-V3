@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import os
 import re
 import shutil
@@ -76,6 +77,20 @@ def detect(source: Path) -> dict | None:
     return None
 
 
+def _launches_module(text: str, modules: set[str]) -> bool:
+    try:
+        tree = ast.parse(text)
+    except (SyntaxError, ValueError, RecursionError):
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import) and any(item.name in modules for item in node.names):
+            return True
+        if isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            if node.module in modules or any(f"{node.module}.{item.name}" in modules for item in node.names):
+                return True
+    return False
+
+
 def candidates(source: Path, module: str = "pygame") -> list[str]:
     source = Path(source)
     for name in ENTRY_NAMES:
@@ -87,9 +102,12 @@ def candidates(source: Path, module: str = "pygame") -> list[str]:
     guarded = [path for path in files if re.search(r"__name__\s*==\s*['\"]__main__['\"]", texts[path])]
     runs = [path for path in users if re.search(r"^[\w.]+\(|mainloop\(|\.run\(\)", texts[path], re.M)]
     packages = [path for path in files if path.name == "__main__.py" and path.parent != source]
+    modules = {".".join(path.relative_to(source).with_suffix("").parts) for path in users}
+    launchers = [path for path in guarded if path.parent == source and _launches_module(texts[path], modules)]
     tiers = (
         [path for path in guarded if path.parent == source and path in users],
         [path for path in runs if path.parent == source],
+        launchers,
         packages,
         [path for path in files if path.name in ENTRY_NAMES],
         [path for path in guarded if path.parent == source],
@@ -99,7 +117,7 @@ def candidates(source: Path, module: str = "pygame") -> list[str]:
     for tier in tiers:
         if tier:
             return sorted("-m " + path.parent.relative_to(source).as_posix().replace("/", ".")
-                          if path.name == "__main__.py" else path.relative_to(source).as_posix() for path in tier)
+                          if path.name == "__main__.py" and path.parent != source else path.relative_to(source).as_posix() for path in tier)
     return []
 
 
