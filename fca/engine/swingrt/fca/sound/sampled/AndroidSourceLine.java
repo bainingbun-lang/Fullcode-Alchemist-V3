@@ -6,7 +6,7 @@ import android.util.Log;
 final class AndroidSourceLine extends AndroidLine implements SourceDataLine {
     private AudioTrack track;
     private int bufferSize;
-    private long written, silence, base;
+    private long written, base;
     private volatile boolean running;
     private volatile int generation;
 
@@ -22,7 +22,7 @@ final class AndroidSourceLine extends AndroidLine implements SourceDataLine {
         int frames = size > 0 ? size / wanted.getFrameSize() : (int) wanted.getSampleRate() / 5;
         track = track(frames);
         bufferSize = Math.max(1, frames) * wanted.getFrameSize();
-        written = silence = base = 0;
+        written = base = 0;
         fire(LineEvent.Type.OPEN, 0);
     }
 
@@ -68,29 +68,36 @@ final class AndroidSourceLine extends AndroidLine implements SourceDataLine {
     }
 
     public void drain() {
-        long deadline = System.currentTimeMillis() + 3000;
+        long deadline = System.currentTimeMillis() + bufferSize * 1000L / (long) (format.getFrameRate() * format.getFrameSize()) + 2000;
         short[] quiet = null;
+        int started = generation;
         while (System.currentTimeMillis() < deadline) {
             synchronized (this) {
-                if (track == null || !running || getLongFramePosition() >= written - base) return;
+                if (track == null || !running || started != generation) return;
+                if (head(track) >= written) break;
                 if (quiet == null) quiet = new short[256 * channels()];
-                int sent = track.write(quiet, 0, quiet.length, AudioTrack.WRITE_NON_BLOCKING);
-                if (sent > 0) silence += sent / channels();
+                track.write(quiet, 0, quiet.length, AudioTrack.WRITE_NON_BLOCKING);
             }
             AndroidLine.pause(5);
         }
+        synchronized (this) {
+            if (track != null && running && started == generation) restart(written - base);
+        }
+    }
+
+    private void restart(long position) {
+        boolean playing = track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING;
+        track.pause();
+        track.flush();
+        written = 0;
+        base = -position;
+        if (playing) track.play();
     }
 
     public synchronized void flush() {
         if (track == null) return;
         generation++;
-        boolean playing = track.getPlayState() == AudioTrack.PLAYSTATE_PLAYING;
-        long position = getLongFramePosition();
-        track.pause();
-        track.flush();
-        written = silence = 0;
-        base = -position;
-        if (playing) track.play();
+        restart(getLongFramePosition());
     }
 
     public synchronized void close() {
@@ -115,6 +122,6 @@ final class AndroidSourceLine extends AndroidLine implements SourceDataLine {
 
     public synchronized long getLongFramePosition() {
         if (track == null) return 0;
-        return Math.max(0, Math.min(head(track), written + silence) - base);
+        return Math.max(0, Math.min(head(track), written) - base);
     }
 }

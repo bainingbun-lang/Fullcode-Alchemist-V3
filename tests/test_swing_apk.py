@@ -1,10 +1,13 @@
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from fca.cli.apk import choose
 from fca.engine import swing
+from fca.engines import find_android_jar
 
 GAME = """package game;
 import java.awt.event.*;
@@ -16,6 +19,39 @@ public class Game extends JPanel implements KeyListener {
     public void keyTyped(KeyEvent e) {}
     public void keyReleased(KeyEvent e) {}
     public static void main(String[] args) { javax.swing.SwingUtilities.invokeLater(Game::new); }
+}
+"""
+
+PROBE = """import java.awt.*;
+import java.io.*;
+import javax.sound.sampled.*;
+import javax.swing.*;
+
+public class Probe {
+    public static void main(String[] args) throws Exception {
+        Clip clip = AudioSystem.getClip();
+        clip.open(AudioSystem.getAudioInputStream(new File("a.wav")));
+        ((FloatControl) clip.getControl(FloatControl.Type.MASTER_GAIN)).setValue(-6f);
+        ((BooleanControl) clip.getControl(BooleanControl.Type.MUTE)).setValue(false);
+        clip.addLineListener(e -> { if (e.getType() == LineEvent.Type.STOP) clip.close(); });
+        clip.loop(Clip.LOOP_CONTINUOUSLY);
+        AudioFormat format = new AudioFormat(44100, 16, 2, true, false);
+        SourceDataLine line = (SourceDataLine) AudioSystem.getLine(new DataLine.Info(SourceDataLine.class, format));
+        line.open(format);
+        line.start();
+        line.write(new byte[4], 0, 4);
+        line.drain();
+        MenuBar bar = new MenuBar();
+        Menu menu = new Menu("Game");
+        menu.add(new MenuItem("New", new MenuShortcut(78)));
+        menu.add(new CheckboxMenuItem("Sound", true));
+        menu.addSeparator();
+        bar.add(menu);
+        JFrame frame = new JFrame();
+        frame.setMenuBar(bar);
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new File("a.ttf")).deriveFont(20f);
+        GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+    }
 }
 """
 
@@ -41,6 +77,25 @@ class SwingApkTests(unittest.TestCase):
     def test_java_without_a_window_toolkit_or_a_main_is_not_taken(self):
         self.assertFalse(swing.detect(self.project({"A.java": "class A { public static void main(String[] a) {} }"})))
         self.assertFalse(swing.detect(self.project({"A.java": "import javax.swing.*; class A {}"})))
+
+    def test_sampled_sound_is_renamed_and_midi_is_not(self):
+        text = ("import javax.sound.sampled.*;\nimport javax.sound.midi.Sequencer;\n"
+                "class A { javax.sound.sampled.Clip clip; }")
+        renamed = swing.rewrite(text, text)
+        self.assertIn("import fca.sound.sampled.*;", renamed)
+        self.assertIn("fca.sound.sampled.Clip clip", renamed)
+        self.assertIn("import javax.sound.midi.Sequencer;", renamed)
+
+    @unittest.skipUnless(find_android_jar() and shutil.which("javac"), "needs javac and android.jar")
+    def test_the_runtime_compiles_sound_menus_and_fonts(self):
+        source = self.project({"Probe.java": PROBE})
+        work = Path(tempfile.mkdtemp(dir=self.temp.name))
+        swing.prepare(source, work)
+        built = subprocess.run(
+            ["javac", "-proc:none", "-nowarn", "--release", "17", "--limit-modules", "java.base,java.logging,java.sql,java.xml",
+             "-classpath", find_android_jar(), "-d", work / "classes", *work.rglob("*.java")],
+            capture_output=True, text=True)
+        self.assertEqual(built.returncode, 0, built.stderr)
 
     def test_only_code_is_renamed(self):
         source = self.project({"src/game/Game.java": GAME})
