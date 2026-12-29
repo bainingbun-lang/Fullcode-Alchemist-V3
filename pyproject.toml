@@ -14,4 +14,4 @@ fca = "fca.cli.main:main"
 include = ["fca*"]
 
 [tool.setuptools.package-data]
-"fca.engine" = ["clang/*.cpp", "compat/*.h", "compat/include/*.h", "compat/*.cmake", "compat/cmake/*.cmake", "compat/ndk/**/*.c", "compat/*.py", "compat/bionic/**/*.h", "compat/*.c", "compat/qt_absent/**/*", "jmert/**/*.java", "qtjava/**/*.java", "qt5java/**/*.java", "compat/desktopgl/**/*", "ports/**/*"]
+"fca.engine" = ["clang/*.cpp", "compat/*.h", "compat/include/*.h", "compat/*.cmake", "compat/cmake/*.cmake", "compat/ndk/**/*.c", "compat/*.py", "compat/bionic/**/*.h", "compat/*.c", "compat/qt_absent/**/*", "swingrt/**/*.java", "jmert/**/*.java", "qtjava/**/*.java", "qt5java/**/*.java", "compat/desktopgl/**/*", "ports/**/*"]
