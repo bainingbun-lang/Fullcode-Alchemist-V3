@@ -42,6 +42,7 @@ public class Host extends Activity {
     private void launch(String name) {
         new Thread(null, () -> {
             try {
+                Disk.unpack(Env.files());
                 Method main = Class.forName(name).getDeclaredMethod("main", String[].class);
                 main.setAccessible(true);
                 main.invoke(null, (Object) new String[0]);

@@ -51,6 +51,10 @@ public class Probe {
         frame.setMenuBar(bar);
         Font font = Font.createFont(Font.TRUETYPE_FONT, new File("a.ttf")).deriveFont(20f);
         GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(font);
+        try (FileWriter out = new FileWriter("score.txt", true); InputStream in = new FileInputStream(new File("a.wav"));
+             RandomAccessFile data = new RandomAccessFile("data", "rw"); FileReader read = new FileReader("score.txt")) {
+            new FileOutputStream(new File(new File("saves"), "one")).close();
+        }
     }
 }
 """
@@ -77,6 +81,17 @@ class SwingApkTests(unittest.TestCase):
     def test_java_without_a_window_toolkit_or_a_main_is_not_taken(self):
         self.assertFalse(swing.detect(self.project({"A.java": "class A { public static void main(String[] a) {} }"})))
         self.assertFalse(swing.detect(self.project({"A.java": "import javax.swing.*; class A {}"})))
+
+    def test_relative_files_are_opened_in_the_private_folder(self):
+        text = ('class A { void f() throws Exception { new FileInputStream("res/a"); new java.io.File("b", "c"); '
+                'new Scanner(new File("d")); new File("e") { }; String s = "new File("; } }')
+        renamed = swing.rewrite(text, swing._IGNORED.sub(swing._blank, text))
+        self.assertIn('fca.desktop.Disk.input("res/a")', renamed)
+        self.assertIn('fca.desktop.Disk.file("b", "c")', renamed)
+        self.assertIn('new Scanner(fca.desktop.Disk.file("d"))', renamed)
+        self.assertIn('new File("e") { }', renamed)
+        self.assertIn('"new File("', renamed)
+        self.assertEqual(swing.rewrite("new File(1)", "new File(1)", frozenset({"File"})), "new File(1)")
 
     def test_sampled_sound_is_renamed_and_midi_is_not(self):
         text = ("import javax.sound.sampled.*;\nimport javax.sound.midi.Sequencer;\n"
