@@ -6,7 +6,7 @@
 
 static SDL_Window *window;
 static SDL_GLContext context;
-static int width = 300, height = 300, dirty, running;
+static int width = 300, height = 300, dirty, running, resized;
 static unsigned mode;
 static void (*display)(void), (*idle)(void);
 static void (*reshape)(int, int), (*motion)(int, int), (*passive)(int, int);
@@ -21,14 +21,14 @@ void glutInitWindowSize(int w, int h) { width = w; height = h; }
 void glutInitWindowPosition(int x, int y) {}
 void glutDisplayFunc(void (*fn)(void)) { display = fn; }
 void glutIdleFunc(void (*fn)(void)) { idle = fn; }
-void glutReshapeFunc(void (*fn)(int, int)) { reshape = fn; }
+void glutReshapeFunc(void (*fn)(int, int)) { reshape = fn; resized = 1; }
 void glutKeyboardFunc(void (*fn)(unsigned char, int, int)) { keyboard = fn; }
 void glutSpecialFunc(void (*fn)(int, int, int)) { special = fn; }
 void glutKeyboardUpFunc(void (*fn)(unsigned char, int, int)) { keyboard_up = fn; }
 void glutSpecialUpFunc(void (*fn)(int, int, int)) { special_up = fn; }
 void glutIgnoreKeyRepeat(int ignore) { ignore_repeat = ignore; }
 void glutSetKeyRepeat(int mode) { ignore_repeat = mode == 0; }
-void glutFullScreen(void) { dirty = 1; }
+void glutFullScreen(void) { resized = 1; }
 void glutReshapeWindow(int w, int h) {}
 void glutPositionWindow(int x, int y) {}
 void glutSetCursor(int cursor) {}
@@ -296,12 +296,16 @@ void glutMainLoop(void)
             timers = item->next;
             item->callback(item->value);
             SDL_free(item);
-        } else if (!dirty && !idle) {
+        } else if (!dirty && !idle && !resized) {
             int timeout = timers ? (int)SDL_min(timers->due - now, 2147483647u) : -1;
             if (SDL_WaitEventTimeout(&event, timeout)) dispatch(&event);
         }
         while (running && SDL_PollEvent(&event)) dispatch(&event);
         if (!running) break;
+        if (resized && window) {
+            resized = 0;
+            resize();
+        }
         if (dirty && display) {
             dirty = 0;
             display();
