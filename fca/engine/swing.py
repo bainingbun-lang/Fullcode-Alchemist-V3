@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import zipfile
+import zlib
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -176,6 +177,11 @@ def resources(root: Path, found: list[tuple[Path, str, str]]) -> dict[str, Path]
     return packed
 
 
+def file_index(source: Path, packed: dict[str, Path]) -> bytes:
+    return "".join(f"{zlib.crc32(path.read_bytes()):08x}\t{name}\n"
+                   for name, path in packed.items() if path == source / name).encode()
+
+
 def _java(values) -> str:
     return "{" + ", ".join(values) + "}"
 
@@ -245,6 +251,6 @@ def package(source: Path, output: Path) -> Path:
         run("d8", "--min-api", "28", "--lib", jar, "--output", dex, compiled)
         packed = resources(source, found)
         extra = {name: path.read_bytes() for name, path in packed.items()}
-        extra["fca-files.txt"] = "".join(f"{name}\n" for name, path in packed.items() if path == source / name).encode()
+        extra["fca-files.txt"] = file_index(source, packed)
         qtapk.assemble(run, output, apk, output / "AndroidManifest.xml", jar, dex, output / "lib", None, extra=extra)
     return apk

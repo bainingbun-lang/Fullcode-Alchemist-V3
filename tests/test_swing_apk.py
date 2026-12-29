@@ -60,6 +60,18 @@ public class Probe {
 """
 
 
+FILES_PROBE = """package fca.desktop;
+public class Probe {
+    public static void main(String[] args) throws Exception {
+        java.io.File files = new java.io.File(args[0]);
+        Env.init(files);
+        Disk.unpack(files);
+        System.out.print(new String(Env.open(Disk.file("only.txt").getPath()).readAllBytes()));
+    }
+}
+"""
+
+
 class SwingApkTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -111,6 +123,33 @@ class SwingApkTests(unittest.TestCase):
              "-classpath", find_android_jar(), "-d", work / "classes", *work.rglob("*.java")],
             capture_output=True, text=True)
         self.assertEqual(built.returncode, 0, built.stderr)
+
+    @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "needs a JDK")
+    def test_unpacked_resources_are_found_updated_and_saves_are_kept(self):
+        source = self.project({"Probe.java": FILES_PROBE, "res/a.txt": "one", "res/save.txt": "new game"})
+        work = Path(tempfile.mkdtemp(dir=self.temp.name))
+        runtime = Path(swing.__file__).with_name("swingrt") / "fca" / "desktop"
+        classes, private = work / "classes", work / "files"
+        private.mkdir()
+        subprocess.run(["javac", "-d", classes, runtime / "Env.java", runtime / "Disk.java", source / "Probe.java"],
+                       check=True, capture_output=True)
+
+        def launch(version):
+            packed = {name: source / name for name in ("res/a.txt", "res/save.txt")}
+            (source / "res/a.txt").write_text(version)
+            (classes / "res").mkdir(exist_ok=True)
+            for name, path in packed.items():
+                shutil.copy(path, classes / name)
+            (classes / "fca-files.txt").write_bytes(swing.file_index(source, packed))
+            (classes / "only.txt").write_text("classpath")
+            return subprocess.run(["java", "-cp", classes, "fca.desktop.Probe", private],
+                                  check=True, capture_output=True, text=True).stdout
+
+        self.assertEqual(launch("one"), "classpath")
+        (private / "res/save.txt").write_text("level 7")
+        launch("two")
+        self.assertEqual((private / "res/a.txt").read_text(), "two")
+        self.assertEqual((private / "res/save.txt").read_text(), "level 7")
 
     def test_only_code_is_renamed(self):
         source = self.project({"src/game/Game.java": GAME})

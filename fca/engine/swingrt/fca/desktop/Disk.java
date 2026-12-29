@@ -1,5 +1,6 @@
 package fca.desktop;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
@@ -9,21 +10,43 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.net.URI;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.Map;
 
 public final class Disk {
     static void unpack(File root) throws IOException {
         ClassLoader loader = Disk.class.getClassLoader();
         byte[] buffer = new byte[65536];
+        File record = new File(root, ".fca-unpacked");
+        Map<String, String> old = new HashMap<>();
+        if (record.isFile()) {
+            for (String line : Files.readAllLines(record.toPath())) {
+                int tab = line.indexOf('\t');
+                if (tab > 0) old.put(line.substring(tab + 1), line.substring(0, tab));
+            }
+        }
+        StringBuilder next = new StringBuilder();
         try (InputStream index = loader.getResourceAsStream("fca-files.txt")) {
             if (index == null) return;
-            java.io.BufferedReader names = new java.io.BufferedReader(new java.io.InputStreamReader(index, "UTF-8"));
-            for (String name; (name = names.readLine()) != null; ) {
+            BufferedReader lines = new BufferedReader(new InputStreamReader(index, "UTF-8"));
+            for (String line; (line = lines.readLine()) != null; ) {
+                int tab = line.indexOf('\t');
+                String crc = line.substring(0, tab), name = line.substring(tab + 1);
                 File target = new File(root, name);
-                if (target.exists()) continue;
+                if (target.exists()) {
+                    String was = old.get(name);
+                    if (was == null || !was.endsWith(stamp(target))) continue;
+                    if (was.equals(crc + stamp(target))) {
+                        next.append(was).append('\t').append(name).append('\n');
+                        continue;
+                    }
+                }
                 target.getParentFile().mkdirs();
                 File part = new File(target.getPath() + ".fca-part");
                 try (InputStream in = loader.getResourceAsStream(name)) {
@@ -33,9 +56,13 @@ public final class Disk {
                     }
                 }
                 if (!part.renameTo(target)) throw new IOException("cannot unpack " + name);
+                next.append(crc).append(stamp(target)).append('\t').append(name).append('\n');
             }
         }
+        Files.write(record.toPath(), next.toString().getBytes("UTF-8"));
     }
+
+    private static String stamp(File file) { return ":" + file.length() + ":" + file.lastModified(); }
 
     public static File file(String path) {
         if (path.isEmpty()) return Env.files();

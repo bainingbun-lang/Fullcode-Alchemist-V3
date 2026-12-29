@@ -23,6 +23,8 @@ public final class Env {
         String name = path.replace('\\', '/');
         File file = name.startsWith("/") ? new File(name) : new File(files, name);
         if (file.isFile()) return new FileInputStream(file);
+        String root = files.getPath().replace('\\', '/') + "/";
+        if (name.startsWith(root)) name = name.substring(root.length());
         while (name.startsWith("./") || name.startsWith("/")) name = name.substring(name.indexOf('/') + 1);
         InputStream in = Env.class.getClassLoader().getResourceAsStream(name);
         if (in == null) throw new FileNotFoundException(path);
