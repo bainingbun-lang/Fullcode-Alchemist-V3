@@ -12,7 +12,7 @@ static Rectangle area(int cell)
 {
     float side = GetScreenHeight() / 7.0f;
     if (cell < 4) {
-        static const float column[] = {0, 2, 1, 1}, row[] = {1, 1, 2, 0};
+        static const float column[] = {0, 2, 1, 1}, row[] = {1, 1, 0, 2};
         return (Rectangle){side / 4 + column[cell] * side, GetScreenHeight() - side / 4 - (row[cell] + 1) * side, side, side};
     }
     int slot = cell - 4;
