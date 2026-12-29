@@ -98,3 +98,6 @@ class SdlProjectTest(unittest.TestCase):
     def test_sanitizers_and_tests_are_turned_off(self):
         cache = "ENABLE_ASAN:BOOL=ON\nGAME_WERROR:BOOL=ON\nBUILD_TESTING:BOOL=ON\nUSE_AUDIO:BOOL=ON\n"
         self.assertEqual(native._TESTS_ON.findall(cache), ["ENABLE_ASAN", "GAME_WERROR", "BUILD_TESTING"])
+
+    def test_scancodes_count_as_keys(self):
+        self.assertEqual(sdlproject.used_keys(["SDL_SCANCODE_UP SDLK_a SDL_SCANCODE_UP"]), ["UP", "a"])

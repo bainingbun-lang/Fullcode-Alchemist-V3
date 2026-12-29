@@ -88,7 +88,7 @@ def describe(source: Path) -> dict | None:
         "sdl": sdl,
         "glut": glut,
         "gl": glut or any(re.fullmatch(r"(?:SDL2/)?SDL_opengl\.h|GL/glu?\.h", header) for header in included),
-        "keys": report["input"]["keys"],
+        "keys": used_keys(texts.values()),
         "standard": cxx_standard(texts.values()),
     }
 
@@ -181,10 +181,12 @@ def touch_layout(keys: list[str]) -> dict | None:
     return {"buttons": buttons, "top": top, "stick": arrows}
 
 
+def used_keys(texts) -> list[str]:
+    return sorted({key for text in texts for key in re.findall(r"\bSDL(?:K|_SCANCODE)_(\w+)\b", text)})
+
+
 def arrow_layout(source: Path) -> dict | None:
-    keys = [key for path in _code_files(source)
-            for key in re.findall(r"\bSDLK_(\w+)\b", path.read_text(errors="replace"))]
-    layout = touch_layout(keys)
+    layout = touch_layout(used_keys(path.read_text(errors="replace") for path in _code_files(source)))
     return layout if layout and layout["stick"] else None
 
 
