@@ -5,6 +5,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#ifndef FCA_DEPTH
+#define FCA_DEPTH 0
+#endif
+
 struct android_app *GetAndroidApp(void);
 int __real_main(int argc, char **argv);
 
@@ -52,5 +56,13 @@ int __wrap_main(int argc, char **argv)
         }
         AAsset_close(list);
     }
+    static char folder[1024];
+    size_t end = (size_t)snprintf(folder, sizeof(folder), "%s", activity->internalDataPath);
+    for (int level = 0; level < FCA_DEPTH && end + 9 < sizeof(folder); ++level) {
+        strcpy(folder + end, "/fca-run");
+        end += 8;
+        mkdir(folder, 0700);
+    }
+    if (FCA_DEPTH && chdir(folder) == 0) activity->internalDataPath = folder;
     return __real_main(argc, argv);
 }

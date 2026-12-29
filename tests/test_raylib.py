@@ -122,6 +122,11 @@ void android_main(void) { main(); }
         with self.assertRaisesRegex(ValueError, "single program"):
             raylib._program([units[3], self.write("src/viewer.cpp", "int main() {}")])
 
+    def test_working_folder_depth(self):
+        self.write("res/a.png", "")
+        source = self.write("src/main.cpp", 'auto a = "../res/a.png"; auto b = "../../nothing"; // "../../res/a.png"')
+        self.assertEqual(raylib._depth([source], self.root), 1)
+
     def test_wrapper_headers(self):
         self.write("src/main.cpp", '#include "raylib-cpp.hpp"\nint main() {}')
         self.assertTrue(raylib.detect(self.root))
@@ -169,7 +174,10 @@ AAsset *AAssetManager_open(AAssetManager *m, const char *name, int mode) {
 }
 int AAsset_read(AAsset *a, void *out, size_t n) { return (int)fread(out, 1, n, a); }
 void AAsset_close(AAsset *a) { fclose(a); }
-int __real_main(int argc, char **argv) { return fopen("./res/img/a.png", "rb") ? 0 : 1; }
+#ifndef PROBE
+#define PROBE "./res/img/a.png"
+#endif
+int __real_main(int argc, char **argv) { return fopen(PROBE, "rb") ? 0 : 1; }
 int main(int argc, char **argv) {
     packed = argv[1];
     activity.internalDataPath = argv[2];
@@ -180,5 +188,10 @@ int main(int argc, char **argv) {
         subprocess.run(["clang", "-D_DEFAULT_SOURCE", f"-I{fake}", str(harness), str(raylib._SHIM), "-o", str(program)],
                        check=True)
         subprocess.run([str(program), str(packed), str(data)], check=True)
+        nested = self.base / "nested"
+        subprocess.run(["clang", "-D_DEFAULT_SOURCE", "-DFCA_DEPTH=1", '-DPROBE="../res/img/a.png"', f"-I{fake}",
+                        str(harness), str(raylib._SHIM), "-o", str(program)], check=True)
+        nested.mkdir()
+        subprocess.run([str(program), str(packed), str(nested)], check=True)
         self.assertEqual((data / "res/img/a.png").read_bytes(), b"pixels" * 20000)
         self.assertEqual((data / "save.txt").read_text(), "played")

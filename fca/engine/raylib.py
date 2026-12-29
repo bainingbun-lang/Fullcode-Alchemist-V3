@@ -95,6 +95,16 @@ def _wrapper(files: list[Path], deps: Path) -> list[Path]:
     return [folder]
 
 
+def _depth(files: list[Path], root: Path) -> int:
+    depth = 0
+    for path in files:
+        if path.suffix.lower() in _CODE:
+            for up, rest in re.findall(r'"((?:\.\./)+)([\w ./-]+)"', _uncomment(path.read_text(errors="replace"))):
+                if ".." not in rest.split("/") and (root / rest).exists():
+                    depth = max(depth, len(up) // 3)
+    return depth
+
+
 def _manifest(name: str) -> str:
     package = "org.fca.raylib.g" + hashlib.sha256(name.encode()).hexdigest()[:16]
     return f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}"
@@ -125,6 +135,7 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     files = list(_files(root))
     units = _program([p for p in files if p.suffix.lower() in CXX_SUFFIXES | {".c"}])
     wrapper = _wrapper(files, deps)
+    depth = _depth(files, root)
     includes = sorted({p.parent for p in files if p.suffix.lower() in _CODE} | {root})
     work = output / "raylib"
     output.mkdir(parents=True)
@@ -154,7 +165,7 @@ def package(root: Path, output: Path, jobs: int) -> Path:
         if index >= len(runtime):
             headers.extend([aliases, *includes, *wrapper])
         run("clang++" if cpp else "clang", *flags, "-std=gnu++17" if cpp else "-std=gnu11",
-            "-fPIC", "-O2", "-DPLATFORM_ANDROID", "-DGRAPHICS_API_OPENGL_ES2",
+            "-fPIC", "-O2", f"-DFCA_DEPTH={depth}", "-DPLATFORM_ANDROID", "-DGRAPHICS_API_OPENGL_ES2",
             *(f"-I{folder}" for folder in headers), "-c", source, "-o", obj)
         return obj
 
