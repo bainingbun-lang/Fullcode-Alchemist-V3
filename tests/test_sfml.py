@@ -92,6 +92,9 @@ class SfmlTests(unittest.TestCase):
             self.assertEqual((graphics / "RenderTarget.cpp").read_text(), "if (GLEXT_blend_subtract)")
             with self.assertRaises(ValueError):
                 sfml.guard_blend_equation(root)
+            (graphics / "RenderTarget.cpp").write_text("    Texture::bind(texture, Texture::Pixels);\n")
+            sfml.disable_missing_texture(root)
+            self.assertIn("glDisable(GL_TEXTURE_2D)", (graphics / "RenderTarget.cpp").read_text())
 
     def test_gestures_only_for_keyboard_games(self):
         with tempfile.TemporaryDirectory() as temp:

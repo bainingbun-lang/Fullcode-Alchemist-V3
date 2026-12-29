@@ -117,6 +117,19 @@ def guard_blend_equation(root: Path) -> None:
     target.write_text(text.replace(old, "if (GLEXT_blend_subtract)"))
 
 
+def disable_missing_texture(root: Path) -> None:
+    target = root / "src/SFML/Graphics/RenderTarget.cpp"
+    text = target.read_text()
+    old = "    Texture::bind(texture, Texture::Pixels);\n"
+    if old not in text:
+        raise ValueError("SFML sources changed: the untextured drawing fix no longer applies")
+    target.write_text(text.replace(old, old + """    if (texture)
+        glCheck(glEnable(GL_TEXTURE_2D));
+    else
+        glCheck(glDisable(GL_TEXTURE_2D));
+""", 1))
+
+
 def wait_for_surface(root: Path) -> None:
     context = root / "src/SFML/Window/EglContext.cpp"
     text = context.read_text()
@@ -159,6 +172,7 @@ def runtime(cache: Path, flags: list[str], jobs: int, run) -> tuple[Path, Path]:
         adapt(root)
         wait_for_surface(root)
         guard_blend_equation(root)
+        disable_missing_texture(root)
         (root / ".adapted").touch()
     run("cmake", "-S", root, "-B", build, *flags, "-DBUILD_SHARED_LIBS=ON")
     run("cmake", "--build", build, "-j", jobs)
