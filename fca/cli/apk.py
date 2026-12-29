@@ -5,6 +5,8 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
+import urllib.request
 from pathlib import Path
 
 from fca.analysis.importer import import_project
@@ -23,8 +25,9 @@ _SURVEY = (r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6|GLUT|glfw3)\b|"
 
 def add_apk(commands) -> None:
     make = commands.add_parser("apk", help="detect the kind of project and build its Android APK")
-    make.add_argument("source", type=Path)
-    make.add_argument("--output", type=Path, required=True, help="directory outside the source; new for C/C++ ports")
+    make.add_argument("source", help="local directory or public HTTPS GitHub repository URL")
+    make.add_argument("--revision", help="full GitHub commit SHA instead of HEAD")
+    make.add_argument("--output", type=Path, help="directory outside the source; new for C/C++ ports")
     make.add_argument("--trust", action="store_true", help="run the project's build scripts")
     make.add_argument("--online", action="store_true", help="Gradle only: allow downloading dependencies")
     make.add_argument("--jobs", type=int, default=2)
@@ -181,8 +184,37 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     return Path(report["apk"])
 
 
+def github_source(url: str, revision: str | None, directory: Path) -> Path:
+    match = re.fullmatch(r"https://github\.com/([a-zA-Z0-9][a-zA-Z0-9-]*)/([a-zA-Z0-9_.-]+)/?", url)
+    if not match or match[2].removesuffix(".git") in {"", ".", ".."}:
+        raise ValueError("expected https://github.com/OWNER/REPOSITORY")
+    if revision is not None and not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
+        raise ValueError("--revision requires a full 40-digit commit SHA")
+    repo = match[2].removesuffix(".git")
+    archive = directory / "source.zip"
+    link = f"https://codeload.github.com/{match[1]}/{repo}/zip/{revision or 'HEAD'}"
+    remaining = 512 * 1024 * 1024
+    with urllib.request.urlopen(link, timeout=60) as response, archive.open("xb") as dest:
+        while chunk := response.read(1024 * 1024):
+            remaining -= len(chunk)
+            if remaining < 0:
+                raise ValueError("GitHub archive exceeds 512 MiB")
+            dest.write(chunk)
+    root = import_project(archive, directory / "source", None)
+    checkout = directory / "checkout"
+    checkout.mkdir()
+    return root.rename(checkout / repo)
+
+
 def run_apk(args) -> int:
-    print(make_apk(args.source, args.output, trust=args.trust, online=args.online, jobs=args.jobs,
+    with tempfile.TemporaryDirectory(prefix="fca-apk-") as temp:
+        if "://" in str(args.source):
+            source = github_source(args.source, args.revision, Path(temp))
+        elif args.revision is not None:
+            raise ValueError("--revision requires a GitHub URL")
+        else:
+            source = Path(args.source)
+        print(make_apk(source, args.output or Path("fca-out"), trust=args.trust, online=args.online, jobs=args.jobs,
                    engine_version=args.engine_version, defines=args.define, touch=args.touch,
                    env=args.env, marker=args.import_data,
                    data=args.data, arguments=args.arg, entry=args.entry))

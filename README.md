@@ -46,7 +46,7 @@ Some APKs built with FCA are published here: https://github.com/bainingbun-lang/
 
 ## What it can do
 
-- **`apk`**: one command from source to APK. It recognises the project (Ren'Py, RPG Maker, Gradle, jMonkeyEngine, CMake with SDL2, SDL3, Qt or GLUT, SDL2 or GLUT programs without CMake, other C/C++, ncurses terminal games, Java Swing/AWT, Rust) and runs the matching route: `python -m fca apk PROJECT --output out --trust`. The Gradle route needs an Android SDK; pygame still uses its two commands. Rust projects using macroquad or SDL2 are built with Cargo (see [docs/rust.md](docs/rust.md)). SDL2/SDL3 projects also take `--touch buttons.json` (on-screen buttons), `--data folder` (files shipped inside the APK), `--import-data FILE` (ask for the game's folder on first start) and `--env NAME=VALUE`. Rust SDL2 projects also take `--arg VALUE`. Swing/AWT programs are compiled with `javac` and `d8` against a small stand-in for `java.awt` and `javax.swing` that covers only part of the toolkit; they need `android.jar` and an empty output folder.
+- **`apk`**: one command from source to APK. It recognises the project (Ren'Py, RPG Maker, Gradle, jMonkeyEngine, CMake with SDL2, SDL3, Qt or GLUT, SDL2 or GLUT programs without CMake, other C/C++, ncurses terminal games, Java Swing/AWT, Rust) and runs the matching route: `python -m fca apk PROJECT --output out --trust`. The Gradle route needs an Android SDK; pygame, tkinter and pyglet have an experimental Python route. Rust projects using macroquad or SDL2 are built with Cargo (see [docs/rust.md](docs/rust.md)). SDL2/SDL3 projects also take `--touch buttons.json` (on-screen buttons), `--data folder` (files shipped inside the APK), `--import-data FILE` (ask for the game's folder on first start) and `--env NAME=VALUE`. Rust SDL2 projects also take `--arg VALUE`. Swing/AWT programs are compiled with `javac` and `d8` against a small stand-in for `java.awt` and `javax.swing` that covers only part of the toolkit; they need `android.jar` and an empty output folder.
 - **`transmute`**: C/C++ with SDL2 and OpenGL ES (CMake or Makefile) to APK, with on-screen touch buttons. Small Win32 programs work through a built-in Win32 layer on top of SDL2.
 - **`engine`**: finds what a project is missing on Android, builds the libraries it needs and packages the APK. Also handles jMonkeyEngine (Java) games.
 - **`port`**: packages RPG Maker MV/MZ, Ren'Py and pygame games.
@@ -117,3 +117,7 @@ HNg5o827Ai8MagUHEJbQDnpX6rFAtEDYCjW3GpBFrJBv
 ```
 TXRXrdLDYvpTRQZyuGKjppzEj57ZTJnZW3
 ```
+
+### Public GitHub projects
+
+Run `fca apk https://github.com/OWNER/REPOSITORY` from a directory where FCA can create `fca-out`. Use `--output DIR` to choose a different destination. The default download is a ZIP snapshot of HEAD. Use `--revision` with a full 40-character commit SHA for reproducibility. Review the source before adding `--trust`, which allows project build scripts to run. ZIP snapshots do not include Git history or pinned submodule revisions.

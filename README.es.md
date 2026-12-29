@@ -84,7 +84,7 @@ python -m fca apk ./mi-proyecto --output ./salida --trust
 
 Los proyectos Rust con macroquad o SDL2 se compilan con Cargo: ver [docs/rust.md](docs/rust.md).
 
-Reconoce el proyecto y usa la ruta que le toca: Ren'Py (`--engine-version` si el juego no trae la carpeta `renpy/`), RPG Maker, Gradle (necesita el Android SDK), jMonkeyEngine, CMake con SDL2, SDL3, Qt o GLUT (SDL3 y Qt aceptan `--define NOMBRE=VALOR`), programas SDL2 o GLUT sin CMake, juegos de terminal con ncurses, Java Swing/AWT (solo una parte de `java.awt` y `javax.swing`; necesita `android.jar` y una salida vacía), Rust, y el resto de C/C++ con `engine port` (ahí la salida debe ser nueva). pygame sigue con sus dos órdenes. Las opciones finas siguen en cada orden propia.
+Reconoce el proyecto y usa la ruta que le toca: Ren'Py (`--engine-version` si el juego no trae la carpeta `renpy/`), RPG Maker, Gradle (necesita el Android SDK), jMonkeyEngine, CMake con SDL2, SDL3, Qt o GLUT (SDL3 y Qt aceptan `--define NOMBRE=VALOR`), programas SDL2 o GLUT sin CMake, juegos de terminal con ncurses, Java Swing/AWT (solo una parte de `java.awt` y `javax.swing`; necesita `android.jar` y una salida vacía), Rust, y el resto de C/C++ con `engine port` (ahí la salida debe ser nueva). pygame, tkinter y pyglet tienen una ruta experimental de Python. Las opciones finas siguen en cada orden propia.
 
 ## Generar una APK
 
@@ -315,3 +315,7 @@ Copyright (c) 2026 bainingbun-lang. FCA es [GPL-3.0](LICENSE): puedes usarlo, ca
 El código que FCA mete en tus apps (`runtime/`, `fca/engine/compat/`, `fca/engine/jmert/` y el código generado) es [MIT](LICENSE-MIT), para que las apps portadas no estén obligadas a usar GPL.
 
 #FullCodeAlchemist #Termux #Android #ARM64 #SDL2 #GameDev #Win32 #Porting #OpenSource
+
+### Proyectos públicos de GitHub
+
+Ejecuta `fca apk https://github.com/PROPIETARIO/REPOSITORIO` donde FCA pueda crear `fca-out`. Puedes cambiar la salida con `--output DIR`. Por defecto se descarga un ZIP de HEAD. Para repetir una versión concreta usa `--revision` con el SHA completo de 40 caracteres. Revisa las fuentes antes de añadir `--trust`, que permite ejecutar los scripts de compilación. El ZIP carece del historial de Git y de las revisiones fijadas de los submódulos.
