@@ -47,6 +47,16 @@ def entry_module(source: Path, route: str) -> str:
     return route
 
 
+def script_module(script: Path, fallback: str) -> str:
+    """What the chosen script draws with, when a repository holds programs of several kinds."""
+    if script.is_file():
+        text = script.read_text(errors="ignore")
+        for name in (*KINDS, "turtle"):
+            if re.search(rf"^\s*(?:import\s+(?:[\w.]+\s*,\s*)*{name}\b|from\s+{name}\b)", text, re.M):
+                return name
+    return fallback
+
+
 def choose_entry(source: Path, route: str) -> str:
     found = pygame.candidates(source, entry_module(source, route))
     if len(found) == 1:
@@ -64,9 +74,9 @@ def unpack_data(game: Path) -> None:
         if folder.exists() or not re.search(rf"['\"/\\]{re.escape(folder.name)}[/\\]", code):
             continue
         with zipfile.ZipFile(archive) as package:
-            names = package.namelist()
+            names = [name for name in package.namelist() if not name.startswith("__MACOSX/")]
             inside = all(name.startswith(folder.name + "/") for name in names)
-            package.extractall(archive.parent if inside else folder)
+            package.extractall(archive.parent if inside else folder, names)
 
 
 def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | None = None) -> Path:
@@ -75,6 +85,7 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
     ndk = os.environ.get("ANDROID_NDK_HOME")
     if not jar or not ndk:
         raise ValueError("Python apps require ANDROID_JAR and ANDROID_NDK_HOME")
+    chosen = entry is not None
     entry = entry or choose_entry(source, route)
     script = source / (entry[3:].replace(".", "/") if entry.startswith("-m ") else entry)
     if not script.exists() or not script.resolve().is_relative_to(source.resolve()):
@@ -98,4 +109,5 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
         sysroot = Path(ndk).resolve() / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
         return pygame.package(game, runtime.folder, runtime.sdl_library, runtime.sdl_include, runtime.sdl_java, sysroot,
                               jar, apk, name=name, entry=entry, python_include=runtime.python_include,
-                              module=entry_module(source, route), extra=(extra,))
+                              module=script_module(script, entry_module(source, route)) if chosen
+                              else entry_module(source, route), extra=(extra,))

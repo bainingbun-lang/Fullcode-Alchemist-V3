@@ -1,0 +1,78 @@
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+
+from fca.cli.apk import choose
+from fca.engine import pyrt, pythonapk
+from fca.engines import pygame
+
+
+def write(root: Path, files: dict[str, str]) -> Path:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text)
+    return root
+
+
+class PythonApkTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def test_chooses_a_route_by_what_the_program_draws_with(self):
+        for module, expected in (("tkinter", "tkinter"), ("turtle", "tkinter"), ("pyglet", "pyglet"), ("pygame", "pygame")):
+            source = write(self.root / module, {"main.py": f"import {module}\n"})
+            self.assertEqual(choose(source), expected)
+
+    def test_finds_entries_in_packages_and_subfolders(self):
+        package = write(self.root / "p", {"rays/__main__.py": "import pyglet\n", "rays/a.py": "import pyglet\n"})
+        self.assertEqual(pygame.find_entry(package, "pyglet"), "-m rays")
+        nested = write(self.root / "n", {"game/main.py": "from tkinter import Tk\n"})
+        self.assertEqual(pygame.find_entry(nested, "tkinter"), "game/main.py")
+        flat = write(self.root / "f", {"ToA.py": "import tkinter as tk\nroot = tk.Tk()\nroot.mainloop()\n"})
+        self.assertEqual(pygame.find_entry(flat, "tkinter"), "ToA.py")
+
+    def test_asks_for_the_entry_when_there_are_several_programs(self):
+        source = write(self.root / "s", {f"{n}.py": "import turtle\nturtle.done()\n" for n in ("a", "b")})
+        with self.assertRaisesRegex(ValueError, "--entry"):
+            pythonapk.choose_entry(source, "tkinter")
+
+    def test_package_names_do_not_start_a_segment_with_a_digit(self):
+        self.assertEqual(pygame.package_id("37"), "org.fca.pygame.app37")
+        self.assertEqual(pygame.package_id("My Game"), "org.fca.pygame.mygame")
+
+    def test_lists_only_third_party_imports(self):
+        source = write(self.root / "t", {"main.py": "import os, numpy as np\nfrom loguru import logger\nimport helper\n"
+                                                    "import tkinter\n", "helper.py": ""})
+        self.assertEqual(pythonapk.third_party(source), ["loguru", "numpy"])
+
+    def test_unzips_a_folder_the_code_reads(self):
+        source = write(self.root / "z", {"main.py": "open('img/a.gif')\n"})
+        with zipfile.ZipFile(source / "img.zip", "w") as archive:
+            archive.writestr("img/a.gif", "x")
+            archive.writestr("__MACOSX/img/._a.gif", "x")
+        pythonapk.unpack_data(source)
+        self.assertTrue((source / "img/a.gif").is_file())
+        self.assertFalse((source / "__MACOSX").exists())
+
+    def test_downloads_are_pinned(self):
+        for url, digest in (*pyrt.ARCHIVES.values(), *((u, d) for u, d, _ in pyrt.WHEELS.values())):
+            self.assertTrue(url.startswith("https://"))
+            self.assertRegex(digest, "^[0-9a-f]{64}$")
+        folder = self.root / "d"
+        folder.mkdir()
+        (folder / "a.tar.gz").write_bytes(b"tampered")
+        with self.assertRaisesRegex(ValueError, "SHA256"):
+            pyrt.fetch("https://example.invalid/a.tar.gz", "0" * 64, folder)
+
+    def test_sdl_opens_relative_paths_from_the_current_folder(self):
+        path = write(self.root / "sdl", {"src/file/SDL_rwops.c": "if (*file == '/') {\n}\n"})
+        pyrt.open_from_current_folder(path)
+        pyrt.open_from_current_folder(path)
+        self.assertEqual((path / "src/file/SDL_rwops.c").read_text().count("access(file, F_OK)"), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
