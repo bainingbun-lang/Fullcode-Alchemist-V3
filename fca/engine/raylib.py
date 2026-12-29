@@ -66,6 +66,7 @@ def _library(root: Path, deps: Path) -> Path:
 
 _SHIM = Path(__file__).parent / "ports/raylib/assets.c"
 _KEYS = _SHIM.with_name("keys.c")
+_SCREEN = _SHIM.with_name("screen.c")
 _TEST_UNIT = re.compile(r'^tests?$|^test[_-]|[_-]tests?$', re.I)
 
 
@@ -132,6 +133,19 @@ def _buttons(files: list[Path]) -> list[tuple[int, str, int]]:
     return found + [(_CODES[name], name, 4 + slot) for slot, name in enumerate(actions)]
 
 
+def _fit_screen(library: Path) -> bool:
+    backend = library / "platforms/rcore_android.c"
+    if not backend.is_file() or backend.is_symlink():
+        return False
+    code = _uncomment(backend.read_text(errors="replace"))
+    return all(token in code for token in (
+        "SetupFramebuffer(CORE.Window.display.width, CORE.Window.display.height)",
+        "ANativeWindow_setBuffersGeometry(platform.app->window, CORE.Window.render.width, CORE.Window.render.height,",
+        "CORE.Window.render.width = CORE.Window.screen.width;",
+        "CORE.Window.render.height = CORE.Window.screen.height;",
+    ))
+
+
 def _manifest(name: str) -> str:
     package = "org.fca.raylib.g" + hashlib.sha256(name.encode()).hexdigest()[:16]
     return f'''<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="{package}"
@@ -174,6 +188,9 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     native.mkdir()
     flags = [ARM64.target(28), f"--sysroot={sysroot}"]
     runtime = [library / f"{module}.c" for module in _MODULES] + [glue / "android_native_app_glue.c"]
+    fit_screen = _fit_screen(library)
+    if fit_screen:
+        runtime[0] = _SCREEN
     extracting = (sysroot / "usr/include/android/asset_manager.h").is_file()
     if extracting:
         runtime.append(_SHIM)
@@ -207,6 +224,7 @@ def package(root: Path, output: Path, jobs: int) -> Path:
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
         objects = list(pool.map(compile_unit, enumerate(runtime + units)))
     run("clang++", *flags, "-shared", "-static-libstdc++", "-Wl,--no-undefined", "-Wl,-z,max-page-size=16384",
+        *(["-Wl,--wrap=ANativeWindow_setBuffersGeometry"] if fit_screen else []),
         *(["-Wl,--wrap=main"] if extracting else []), *(["-Wl,--wrap=EndDrawing"] if keypad else []), *objects, "-landroid", "-llog", "-lEGL", "-lGLESv2", "-lOpenSLES", "-ldl", "-lm", "-latomic",
         "-o", native / "libmain.so")
     manifest = work / "AndroidManifest.xml"
