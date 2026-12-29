@@ -84,7 +84,7 @@ python -m fca apk ./mi-proyecto --output ./salida --trust
 
 Los proyectos Rust con macroquad o SDL2 se compilan con Cargo: ver [docs/rust.md](docs/rust.md).
 
-Reconoce el proyecto y usa la ruta que le toca: Ren'Py (`--engine-version` si el juego no trae la carpeta `renpy/`), RPG Maker, Gradle (necesita el Android SDK), jMonkeyEngine, CMake con SDL2, SDL3 o Qt (acepta `--define NOMBRE=VALOR`), y C/C++ con `engine port` (ahí la salida debe ser nueva). pygame sigue con sus dos órdenes. Las opciones finas siguen en cada orden propia.
+Reconoce el proyecto y usa la ruta que le toca: Ren'Py (`--engine-version` si el juego no trae la carpeta `renpy/`), RPG Maker, Gradle (necesita el Android SDK), jMonkeyEngine, CMake con SDL2, SDL3, Qt o GLUT (SDL3 y Qt aceptan `--define NOMBRE=VALOR`), programas SDL2 o GLUT sin CMake, juegos de terminal con ncurses, Java Swing/AWT (solo una parte de `java.awt` y `javax.swing`; necesita `android.jar` y una salida vacía), Rust, y el resto de C/C++ con `engine port` (ahí la salida debe ser nueva). pygame sigue con sus dos órdenes. Las opciones finas siguen en cada orden propia.
 
 ## Generar una APK
 
