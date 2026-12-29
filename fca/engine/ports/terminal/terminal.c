@@ -278,6 +278,7 @@ int addstr(const char *s)
 {
     while (*s) {
         unsigned ch=(unsigned char)*s++;
+        bool wide=false;
         if (ch>=0xc2 && ch<=0xf4) {
             int count=ch<0xe0 ? 1 : ch<0xf0 ? 2 : 3;
             ch &= 0x7f >> (count+1);
@@ -297,10 +298,24 @@ int addstr(const char *s)
                 case 0x2022: ch=ACS_BULLET; break;
                 case 0x25b8: ch='>'; break;
                 case 0x25c2: ch='<'; break;
-                default: ch=ch>=0x250c && ch<=0x254b ? '+' : '?'; break;
+                case 0x2550: ch='='; break;
+                case 0x2551: ch=ACS_VLINE; break;
+                case 0x2591: ch=':'; break;
+                case 0x2592:
+                case 0x2593: ch='#'; break;
+                case 0x2605:
+                case 0x2606:
+                case 0x2620: ch='*'; break;
+                case 0x3000: ch=' '; wide=true; break;
+                case 0x1f6a9: ch='F'; wide=true; break;
+                default:
+                    if (ch>=0xff01 && ch<=0xff5e) { ch-=0xfee0; wide=true; }
+                    else if (ch>=0x1f300 && ch<=0x1faff) { ch='*'; wide=true; }
+                    else ch=(ch>=0x250c && ch<=0x254b) || (ch>=0x2552 && ch<=0x2570) ? '+' : '?';
+                    break;
             }
         }
-        if (addch(ch)==ERR) return ERR;
+        if (addch(ch)==ERR || (wide && addch(' ')==ERR)) return ERR;
     }
     return OK;
 }

@@ -72,6 +72,9 @@ int main(int argc, char **argv)
     assert((mvinch(3,8)&A_CHARTEXT)=='<');
     assert((mvinch(3,9)&A_CHARTEXT)=='-');
     assert((mvinch(3,10)&A_CHARTEXT)=='|');
+    assert(mvaddstr(5,0,"╭═║╯░▒☆　１🚩💣|") == OK);
+    const char *drawn="+=|+:#*  1 F * |";
+    for (int i=0; drawn[i]; ++i) assert((mvinch(5,i)&A_CHARTEXT)==(unsigned char)drawn[i]);
     attrset(0);
     mvaddstr(3,5,"▀▄");
     assert(refresh()==OK);
