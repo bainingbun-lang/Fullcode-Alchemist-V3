@@ -16,6 +16,7 @@ public class JMenu extends JMenuItem {
         items.add((JComponent) c);
         return c;
     }
+    void removeItems() { items.clear(); }
     public void addSeparator() { items.add(new JSeparator()); }
     public int getItemCount() { return items.size(); }
     public JMenuItem getItem(int i) { return items.get(i) instanceof JMenuItem ? (JMenuItem) items.get(i) : null; }

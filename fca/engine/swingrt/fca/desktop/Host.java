@@ -53,6 +53,16 @@ public class Host extends Activity {
         }, "main", 16 << 20).start();
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        fca.sound.sampled.Output.suspend(false);
+    }
+
+    @Override protected void onStop() {
+        fca.sound.sampled.Output.suspend(true);
+        super.onStop();
+    }
+
     void redraw() { screen.postInvalidate(); }
     void vibrate() { screen.post(() -> screen.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)); }
     void quit() {

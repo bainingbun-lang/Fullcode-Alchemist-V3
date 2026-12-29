@@ -295,6 +295,11 @@ public final class Desktop {
                 if (w.contains(wx, wy)) {
                     targetWindow = w;
                     if (w.getInsets().top > 0 && wy < w.getInsets().top) {
+                        Component menu = w.fcaMenu();
+                        if (menu != null && menu.getBounds().contains(wx, wy)) {
+                            target = wanting(((Container) menu).fcaDeepest(wx - menu.getX(), wy - menu.getY()));
+                            break;
+                        }
                         if (wx >= w.getWidth() - 36) close(w);
                         spent = true;
                         return;

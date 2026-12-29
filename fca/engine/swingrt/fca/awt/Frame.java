@@ -7,6 +7,15 @@ public class Frame extends Window {
     public static final int NORMAL = 0, ICONIFIED = 1, MAXIMIZED_HORIZ = 2, MAXIMIZED_VERT = 4, MAXIMIZED_BOTH = 6;
     private boolean resizable = true;
     private int state;
+    private MenuBar menuBar;
+    public MenuBar getMenuBar() { return menuBar; }
+    public void setMenuBar(MenuBar bar) {
+        menuBar = bar;
+        menuView = bar == null ? null : bar.fcaView();
+        if (menuView != null) menuView.fcaSetParent(this);
+        revalidate();
+        repaint();
+    }
     public Frame() { this(""); }
     public Frame(String title) { super(null); this.title = title; }
     public static Frame[] getFrames() {

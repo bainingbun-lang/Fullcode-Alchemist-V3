@@ -12,6 +12,7 @@ public class Window extends Container {
     protected boolean undecorated;
     private boolean opened, disposed, positioned;
     private Image icon;
+    protected Component menuView;
     private final List<WindowListener> listeners = new CopyOnWriteArrayList<>();
 
     public Window() { this(null); }
@@ -25,7 +26,11 @@ public class Window extends Container {
     public Window getOwner() { return owner; }
     @Override public boolean isShowing() { return visible; }
     @Override public boolean isDisplayable() { return !disposed; }
-    @Override public Insets getInsets() { return undecorated ? new Insets(0, 0, 0, 0) : new Insets(30, 3, 0, 4); }
+    @Override public Insets getInsets() {
+        int menu = menuView == null ? 0 : menuView.getPreferredSize().height;
+        return undecorated ? new Insets(menu, 0, 0, 0) : new Insets(30 + menu, 3, 0, 4);
+    }
+    public Component fcaMenu() { return menuView; }
     public void addWindowListener(WindowListener l) { if (l != null) listeners.add(l); }
     public void removeWindowListener(WindowListener l) { listeners.remove(l); }
     public void pack() {
@@ -81,6 +86,17 @@ public class Window extends Container {
             ((Graphics2D) g).setStroke(new BasicStroke(2));
             g.drawLine(width - 21, 9, width - 10, 20);
             g.drawLine(width - 10, 9, width - 21, 20);
+        }
+        if (menuView != null) {
+            Insets insets = getInsets();
+            int h = menuView.getPreferredSize().height;
+            menuView.setBounds(insets.left, insets.top - h, width - insets.left - insets.right, h);
+            menuView.validate();
+            Graphics bar = g.create();
+            bar.translate(menuView.getX(), menuView.getY());
+            bar.clipRect(0, 0, menuView.getWidth(), h);
+            menuView.paint(bar);
+            bar.dispose();
         }
         super.paint(g);
     }

@@ -14,7 +14,7 @@ from fca.engines import find_android_jar
 
 _RUNTIME = Path(__file__).with_name("swingrt")
 _TOOLKIT = re.compile(r"\b(?:javax\.swing|java\.awt)\b")
-_RENAMED = re.compile(r"\b(?:java\.(awt)|javax\.(swing|imageio))\b")
+_RENAMED = re.compile(r"\b(?:java\.(awt)|javax\.(swing|imageio|sound(?=\.sampled)))\b")
 _PACKAGE = re.compile(r"^[ \t]*package\s+([\w.]+)\s*;", re.MULTILINE)
 _CODE_SOURCE = re.compile(
     r"(?:\b[\w.]+\.class|\bgetClass\(\s*\))\s*\.\s*getProtectionDomain\(\s*\)\s*\.\s*getCodeSource\(\s*\)"
