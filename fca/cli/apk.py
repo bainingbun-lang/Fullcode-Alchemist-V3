@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import jme, profiles, raylib, rustapk, sdlproject, sfml, swing, terminal
+from fca.engine import allegro, jme, profiles, raylib, rustapk, sdlproject, sfml, swing, terminal
 from fca.engine.native import _USES_SDL2, survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -28,12 +28,12 @@ def add_apk(commands) -> None:
     make.add_argument("--online", action="store_true", help="Gradle only: allow downloading dependencies")
     make.add_argument("--jobs", type=int, default=2)
     make.add_argument("--define", action="append", default=[], help="SDL3 and Qt only: CMake variable as NAME=VALUE")
-    make.add_argument("--touch", type=Path, help="SDL2/SDL3 only: JSON with the on-screen buttons")
-    make.add_argument("--env", action="append", default=[], help="SDL only: NAME=VALUE set before the game starts")
+    make.add_argument("--touch", type=Path, help="SDL2/SDL3 and Allegro 5 only: JSON with the on-screen buttons")
+    make.add_argument("--env", action="append", default=[], help="SDL and Allegro 5 only: NAME=VALUE set before the game starts")
     make.add_argument("--import-data", metavar="FILE",
-                      help="SDL only: on first start ask for the game's folder, recognised by this file")
+                      help="SDL and Allegro 5 only: on first start ask for the game's folder, recognised by this file")
     make.add_argument("--data", type=Path, action="append", default=[],
-                      help="SDL only: folder copied into the folder the game starts in")
+                      help="SDL and Allegro 5 only: folder copied into the folder the game starts in")
     make.add_argument("--arg", action="append", default=[], help="Rust SDL2 only: argument given to the program")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
@@ -61,6 +61,8 @@ def choose(source: Path) -> str:
         return "jme"
     if raylib.detect(source):
         return "raylib"
+    if allegro.detects(source):
+        return "allegro"
     if _contains(source, "CMakeLists.txt", _SURVEY):
         return "survey"
     if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
@@ -110,6 +112,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     if route == "sdl":
         return sdlproject.package(source, output, jobs, touch=touch, env=tuple(env), marker=marker,
                                   data=tuple(Path(folder).resolve() for folder in data))
+    if route == "allegro":
+        return allegro.build(source, output, jobs=jobs, touch=touch, env=env, marker=marker, data=data)
     if (touch or env or marker or data) and route != "survey":
         raise ValueError(f"--touch, --env, --import-data and --data only apply to SDL projects, not to the {route} route")
     if route == "swing":
