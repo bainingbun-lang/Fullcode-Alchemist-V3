@@ -7,9 +7,12 @@ import shutil
 import subprocess
 import tarfile
 import urllib.request
+import zipfile
 from pathlib import Path
 
 _PCSC_STUB = Path(__file__).with_name("compat") / "pcsc_stub.c"
+_GL4ES_PATCH = Path(__file__).with_name("compat") / "desktopgl" / "gl4es.patch"
+_PIC = "CMAKE_POSITION_INDEPENDENT_CODE=ON"
 
 _STATIC = ("BUILD_SHARED_LIBS=OFF", "CMAKE_POLICY_VERSION_MINIMUM=3.5")
 _BOOST = ("system;asio;crc;variant;variant2;optional;pool;multi_index;intrusive;multiprecision;logic;date_time;"
@@ -56,6 +59,45 @@ RECIPES = {
         ' -DSTATICLIB=ON -DNO_INIT_CONSTRUCTOR=ON -DDEFAULT_ES=2 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY',
         "cmake --build fca-build -j 3",
         'mkdir -p "{prefix}/lib" "{prefix}/include" && cp lib/libGL.a "{prefix}/lib/" && cp -r include/GL include/GLES* "{prefix}/include/"')),
+    # one instance for every library of a program, so its symbols stay visible; desktopgl.py links it
+    "gl4es-shared": _github("ptitSeb/gl4es", "v1.1.6", commands=(
+        'patch -p1 -N < "' + str(_GL4ES_PATCH) + '"',
+        "sed -i 's/-fvisibility=hidden/-fvisibility=default/' CMakeLists.txt",
+        'CC="{cc}" cmake -S . -B fca-build -DCMAKE_BUILD_TYPE=Release -DANDROID=ON -DNOX11=ON -DNOEGL=ON'
+        ' -DSTATICLIB=ON -DNO_INIT_CONSTRUCTOR=ON -DDEFAULT_ES=2 -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY',
+        "cmake --build fca-build -j 3",
+        'mkdir -p "{prefix}/lib" "{prefix}/include" && cp lib/libGL.a "{prefix}/lib/" && cp -r include/GL include/GLES* include/gl4esinit.h "{prefix}/include/"',
+        "sed -i 's/const GLchar\\* \\*string/const GLchar *const*string/' \"{prefix}/include/GL/glext.h\"")),
+    "glu": _github("", "glu-9.0.3", url="https://gitlab.freedesktop.org/mesa/glu.git", needs=("gl4es-shared",), commands=(
+        "for f in src/libutil/*.c src/libtess/*.c; do {cc} -O2 -fPIC -Iinclude -Isrc/include -I../../gl4es-shared-v1.1.6/prefix/include"
+        " -DLIBRARYBUILD -include limits.h -c $f -o $(basename $f .c).o || exit 1; done",
+        'mkdir -p "{prefix}/lib" "{prefix}/include/GL" && llvm-ar rcs "{prefix}/lib/libGLU.a" *.o && cp include/GL/glu.h "{prefix}/include/GL/"')),
+    "lz4": _github("lz4/lz4", "v1.10.0", commands=(
+        "cd lib && for f in *.c; do {cc} -O3 -fPIC -c $f || exit 1; done",
+        'mkdir -p "{prefix}/lib" "{prefix}/include" && llvm-ar rcs "{prefix}/lib/liblz4.a" lib/*.o && cp lib/lz4*.h "{prefix}/include/"')),
+    "lzo": _github("", "2.10", _PIC, url="https://www.oberhumer.com/opensource/lzo/download", archive="lzo-2.10.tar.gz"),
+    "turbojpeg": _github("libjpeg-turbo/libjpeg-turbo", "3.1.3", "ENABLE_SHARED=OFF", _PIC),
+    # no Fortran and no LAPACK: the BLAS routines SuperLU calls
+    "openblas": _github("OpenMathLib/OpenBLAS", "v0.3.30", commands=tuple(
+        "make -j3 TARGET=ARMV8 NOFORTRAN=1 NO_LAPACK=1 NO_SHARED=1 USE_THREAD=0 USE_LOCKING=1 HOSTCC=clang OSNAME=Android"
+        ' BINARY=64 CC="{cc}" AR=llvm-ar RANLIB=llvm-ranlib PREFIX="{prefix}" ' + goal for goal in ("libs", "install"))),
+    # a static library links no BLAS, but the configuration wants one named
+    "superlu": _github("xiaoyeli/superlu", "v5.3.0", "XSDK_ENABLE_Fortran=OFF", "enable_internal_blaslib=OFF",
+                       "TPL_BLAS_LIBRARIES=blas", "enable_tests=OFF", "enable_examples=OFF", _PIC),
+    "jsonc": _github("json-c/json-c", "json-c-0.18-20240915", "BUILD_TESTING=OFF", "BUILD_APPS=OFF", _PIC),
+    "mypaint": _github("mypaint/libmypaint", "v1.6.1", archive="releases/download/v1.6.1/libmypaint-1.6.1.tar.xz",
+                       needs=("jsonc",), commands=(
+        ": > config.h",
+        "for f in brushmodes fifo helpers mypaint-brush mypaint-brush-settings mypaint-fixed-tiled-surface mypaint-mapping"
+        " mypaint-rectangle mypaint-surface mypaint-tiled-surface mypaint mypaint-symmetry mypaint-matrix operationqueue"
+        " rng-double tilemap; do [ -f $f.c ] || continue; {cc} -O3 -fPIC -I. -I../../jsonc-json-c-0.18-20240915/prefix/include/json-c"
+        " -I../../jsonc-json-c-0.18-20240915/prefix/include -c $f.c -o $f.o || exit 1; done",
+        'mkdir -p "{prefix}/lib" "{prefix}/include/libmypaint" && llvm-ar rcs "{prefix}/lib/libmypaint.a" *.o && cp *.h "{prefix}/include/libmypaint/"')),
+    # OpenCV's own Android build, arm64 only
+    "opencv": _github("opencv/opencv", "4.10.0", archive="releases/download/4.10.0/opencv-4.10.0-android-sdk.zip", commands=(
+        # its CMake files find everything from a folder that has to be called sdk
+        'mkdir -p "{prefix}/sdk" && cp -r sdk/native "{prefix}/sdk/"',
+        'for a in armeabi-v7a x86 x86_64; do rm -rf "{prefix}/sdk/native/libs/$a" "{prefix}/sdk/native/staticlibs/$a" "{prefix}/sdk/native/3rdparty/libs/$a"; done')),
     # the decoder only: programs that play videos need nothing else
     "theora": _github("xiph/theora", "v1.2.0", needs=("ogg",), commands=(
         "for f in apiwrapper bitpack decapiwrapper decinfo decode dequant fragment huffdec idct info internal quant state;"
@@ -170,10 +212,14 @@ def sources(name: str, root: Path) -> Path:
     shutil.rmtree(target, ignore_errors=True)
     root.mkdir(parents=True, exist_ok=True)
     if recipe["archive"]:
-        archive = root / "source.tar.xz"
+        archive = root / "source.archive"
         urllib.request.urlretrieve(recipe["url"].removesuffix(".git") + "/" + recipe["archive"], archive)
-        with tarfile.open(archive) as package:
-            package.extractall(root / "unpacked", filter="data")
+        if recipe["archive"].endswith(".zip"):
+            with zipfile.ZipFile(archive) as package:
+                package.extractall(root / "unpacked")
+        else:
+            with tarfile.open(archive) as package:
+                package.extractall(root / "unpacked", filter="data")
         next((root / "unpacked").iterdir()).rename(target)
         archive.unlink()
     else:

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import jme
+from fca.engine import jme, profiles
 from fca.engine.native import survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -40,6 +40,8 @@ def _contains(source: Path, name: str, pattern: str) -> bool:
 
 
 def choose(source: Path) -> str:
+    if profiles.find(source):
+        return "profile"
     engine = detect_engine(source)
     if engine:
         return engine["engine"]
@@ -76,12 +78,14 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError("--output must be outside the source")
     route = choose(source)
     print(f"route: {route}")
-    if route in ("gradle", "survey") and not trust:
+    if route in ("gradle", "survey", "profile") and not trust:
         raise ValueError("this project runs its own build scripts: pass --trust")
     if defines and route != "survey":
         raise ValueError(f"--define only applies to CMake projects with SDL3 or Qt, not to the {route} route")
     if (touch or env or marker or data) and route != "survey":
         raise ValueError(f"--touch, --env, --import-data and --data only apply to SDL projects, not to the {route} route")
+    if route == "profile":
+        return profiles.build(profiles.find(source), source, output, jobs=jobs)
     if route == "pygame":
         raise ValueError("pygame needs its runtime first: 'fca pygame-runtime', then 'fca pygame' (see the README)")
     if route in ("renpy", "rpgmaker"):

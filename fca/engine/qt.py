@@ -75,15 +75,41 @@ def fetch(module: str, version: str | None = None) -> Path:
     if module not in index:
         raise ValueError(f"Qt {version} has no Android module named {module}")
     name, release, archive = index[module]
-    url = f"{base}/{name}/{release}{archive}"
+    expected = _unpack(f"{base}/{name}/{release}{archive}", archive, prefix)
+    marker.write_text(expected + "\n")
+    return prefix
+
+
+def _unpack(url: str, archive: str, into: Path) -> str:
     data = _read(url)
     expected = _read(url + ".sha1").split()[0].decode()
     if hashlib.sha1(data).hexdigest() != expected:
         raise ValueError(f"checksum mismatch for {archive}")
-    prefix.mkdir(parents=True, exist_ok=True)
-    downloaded = prefix / archive
+    into.mkdir(parents=True, exist_ok=True)
+    downloaded = into / archive
     downloaded.write_bytes(data)
-    subprocess.run(["7z", "x", "-y", f"-o{prefix}", str(downloaded)], check=True, capture_output=True)
+    subprocess.run(["7z", "x", "-y", f"-o{into}", str(downloaded)], check=True, capture_output=True)
     downloaded.unlink()
-    marker.write_text(expected + "\n")
+    return expected
+
+
+def fetch5(modules: tuple[str, ...], version: str) -> Path:
+    """Qt 5 for Android, with Termux's Qt 5 host tools in place of the x86 ones it ships."""
+    prefix = store() / version / "android"
+    wanted = [module for module in modules if not (prefix / f".fca-{module}").is_file()]
+    if wanted:
+        short = version.replace(".", "")
+        base = f"https://download.qt.io/online/qtsdkrepository/linux_x64/android/qt5_{short}"
+        index = archives(_read(f"{base}/Updates.xml"))
+        for module in wanted:
+            name, release, archive = index[module]
+            expected = _unpack(f"{base}/{name}/{release}{archive}", archive, store())
+            (prefix / f".fca-{module}").write_text(expected + "\n")
+    for tool in ("moc", "rcc", "uic", "lrelease", "lupdate"):
+        host = Path(os.environ.get("PREFIX", "/usr")) / "bin" / tool
+        if not host.exists():
+            raise ValueError("Qt 5 host tools are missing: pkg install x11-repo && "
+                             "pkg install qt5-qtbase-cross-tools qt5-qttools-cross-tools")
+        (prefix / "bin" / tool).unlink(missing_ok=True)
+        (prefix / "bin" / tool).symlink_to(host)
     return prefix
