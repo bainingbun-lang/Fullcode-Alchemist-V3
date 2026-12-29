@@ -121,3 +121,7 @@ TXRXrdLDYvpTRQZyuGKjppzEj57ZTJnZW3
 ### Public GitHub projects
 
 Run `fca apk https://github.com/OWNER/REPOSITORY` from a directory where FCA can create `fca-out`. Use `--output DIR` to choose a different destination. If the repository has several programs, use `--subdir path/to/program` to select one before detection. This also works for local sources. The path must stay within the source directory and cannot follow symbolic links. The default download is a ZIP snapshot of HEAD. Use `--revision` with a full 40-character commit SHA for reproducibility. Review the source before adding `--trust`, which allows project build scripts to run. ZIP snapshots do not include Git history or pinned submodule revisions.
+
+### Local diagnostics
+
+Run `fca diagnose logcat.txt` on a saved Android log. Capture only the app process to avoid mixing unrelated errors. The command counts common failure signals locally and lists relative paths of missing assets. For Python projects, `fca apk PROJECT --repair-log logcat.txt --output new-output` can fix filename case mismatches reported by Python for images, fonts and audio. It copies uniquely matched assets under the requested names in the staging directory, leaving the source untouched.

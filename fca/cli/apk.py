@@ -40,6 +40,7 @@ def add_apk(commands) -> None:
     make.add_argument("--data", type=Path, action="append", default=[],
                       help="SDL and Allegro 5 only: folder copied into the folder the game starts in")
     make.add_argument("--arg", action="append", default=[], help="Rust SDL2 only: argument given to the program")
+    make.add_argument("--repair-log", type=Path, help="Python only: restore missing asset filename case from logcat")
     make.add_argument("--entry", help="Python only: script to start, relative to the source, or '-m package'")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
@@ -100,7 +101,7 @@ def jme_application(source: Path) -> str:
 
 
 def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=(), touch=None,
-             env=(), marker=None, data=(), arguments=(), entry=None) -> Path:
+             env=(), marker=None, data=(), arguments=(), entry=None, repair_log=None) -> Path:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
@@ -108,6 +109,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError("--output must be outside the source")
     route = choose(source)
     print(f"route: {route}")
+    if repair_log is not None and route not in pythonapk.KINDS:
+        raise ValueError("--repair-log requires a Python project")
     if route in ("gradle", "survey", "profile", "sfml", "rust") and not trust:
         raise ValueError("this project runs its own build scripts: pass --trust")
     if defines and route != "survey":
@@ -135,7 +138,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
     if route == "profile":
         return profiles.build(profiles.find(source), source, output, jobs=jobs)
     if route in pythonapk.KINDS:
-        return pythonapk.package(source, output, route, jobs, entry=entry)
+        return pythonapk.package(source, output, route, jobs, entry=entry, repair_log=repair_log)
     if route in ("renpy", "rpgmaker"):
         # these two packagers take the APK file, not a folder
         output.mkdir(parents=True, exist_ok=True)
@@ -234,5 +237,5 @@ def run_apk(args) -> int:
         print(make_apk(source, args.output or Path("fca-out"), trust=args.trust, online=args.online, jobs=args.jobs,
                    engine_version=args.engine_version, defines=args.define, touch=args.touch,
                    env=args.env, marker=args.import_data,
-                   data=args.data, arguments=args.arg, entry=args.entry))
+                   data=args.data, arguments=args.arg, entry=args.entry, repair_log=args.repair_log))
     return 0

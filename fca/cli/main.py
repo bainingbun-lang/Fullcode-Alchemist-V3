@@ -170,10 +170,16 @@ def main(argv=None) -> int:
     transmute.add_argument("--ignore-unmapped-keys", action="store_true", help="build even if the code uses keys without a touch control")
     add_engine(commands)
     add_universal(commands)
+    diagnose = commands.add_parser("diagnose", help="summarize a saved Android logcat file locally")
+    diagnose.add_argument("log", type=Path)
     add_apk(commands)
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "diagnose":
+            from fca.analysis.logcat import diagnose as report_log
+            print(json.dumps(report_log(args.log), indent=2))
+            return 0
         if args.command in COMMANDS:
             return run_universal(args)
         if args.command == "apk":

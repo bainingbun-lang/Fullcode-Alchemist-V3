@@ -319,3 +319,9 @@ El código que FCA mete en tus apps (`runtime/`, `fca/engine/compat/`, `fca/engi
 ### Proyectos públicos de GitHub
 
 Ejecuta `fca apk https://github.com/PROPIETARIO/REPOSITORIO` donde FCA pueda crear `fca-out`. Puedes cambiar la salida con `--output DIR`. Por defecto se descarga un ZIP de HEAD. Para repetir una versión concreta usa `--revision` con el SHA completo de 40 caracteres. Revisa las fuentes antes de añadir `--trust`, que permite ejecutar los scripts de compilación. El ZIP carece del historial de Git y de las revisiones fijadas de los submódulos.
+
+### Diagnóstico local
+
+Guarda la salida de `adb logcat -d` y ejecuta `fca diagnose registro.txt`. El resumen cuenta indicios de fallos y muestra rutas relativas de recursos ausentes. Conviene capturar solo el proceso de la aplicación, pues el registro completo puede mezclar errores de varios programas. No se envía el archivo a ningún servicio.
+
+En proyectos Python, `fca apk PROYECTO --repair-log registro.txt --output salida-nueva` puede recuperar imágenes, fuentes y audio si el error de Python indica una ruta relativa cuya única diferencia son las mayúsculas. Copia el archivo con el nombre esperado en el área temporal de empaquetado y conserva las fuentes. No sustituye dependencias ausentes.

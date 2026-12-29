@@ -79,7 +79,8 @@ def unpack_data(game: Path) -> None:
             package.extractall(archive.parent if inside else folder, names)
 
 
-def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | None = None) -> Path:
+def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | None = None,
+            repair_log: Path | None = None) -> Path:
     source, output = Path(source), Path(output)
     jar = find_android_jar()
     ndk = os.environ.get("ANDROID_NDK_HOME")
@@ -105,6 +106,11 @@ def package(source: Path, output: Path, route: str, jobs: int = 2, entry: str | 
         shutil.copytree(SHIMS, extra, ignore=shutil.ignore_patterns("__pycache__"))
         for module in pyrt.dependencies(third_party(game), extra, Path(ndk).resolve(), jobs):
             print(f"adding {module}")
+        if repair_log is not None:
+            from fca.analysis.logcat import repair_assets
+            cwd = game if entry.startswith("-m ") else (game / script.relative_to(source)).parent
+            for asset in repair_assets(cwd, repair_log):
+                print(f"restored asset spelling: {asset}")
         sysroot = Path(ndk).resolve() / "toolchains/llvm/prebuilt/linux-x86_64/sysroot"
         return pygame.package(game, runtime.folder, runtime.sdl_library, runtime.sdl_include, runtime.sdl_java, sysroot,
                               jar, apk, name=name, entry=entry, python_include=runtime.python_include,
