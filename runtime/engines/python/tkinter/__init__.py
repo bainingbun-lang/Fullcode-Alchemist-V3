@@ -1426,6 +1426,7 @@ class Wm:
         pass
 
     wm_iconbitmap = iconphoto = wm_iconphoto = iconify = deiconify = withdraw = overrideredirect = iconbitmap
+    wm_iconify = wm_deiconify = wm_withdraw = wm_overrideredirect = iconbitmap
     transient = group = positionfrom = sizefrom = iconbitmap
 
     def attributes(self, *args, **options):
@@ -1680,6 +1681,17 @@ class Toplevel(Widget, Wm):
 
     def _content(self):
         return (_pixels(self.options.get("width", 0)) or 200, _pixels(self.options.get("height", 0)) or 200)
+
+    def withdraw(self):
+        self.manager = None
+        self._changed()
+
+    def deiconify(self):
+        self.manager = "place"
+        self._changed()
+
+    wm_withdraw = iconify = wm_iconify = withdraw
+    wm_deiconify = deiconify
 
     def _natural(self):
         return self.wanted or super()._natural()

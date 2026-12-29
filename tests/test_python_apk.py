@@ -144,6 +144,34 @@ else:
         result = subprocess.run([sys.executable, "-I", "-B", "-c", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_mac_only_tk_widgets_fall_back_to_tk_widgets(self):
+        script = f"""
+import sys
+from unittest.mock import MagicMock
+sys.modules["pygame"] = MagicMock()
+sys.path.insert(0, {str(pythonapk.SHIMS)!r})
+import tkinter as tk
+tk._screen = MagicMock()
+import tkmacosx as tkm
+color = tkm.ColorVar(value="white")
+assert str(color) == "white"
+color.set("black")
+assert str(color) == "black"
+button = tkm.Button(text="a", borderless=1, width=40, overbackground="#000000",
+                    activebackground=("#ffffff", "#000000"))
+assert button["bd"] == 0 and button["activebackground"] == "#7f7f7f", button.options
+round_button = tkm.CircleButton(radius=20)
+assert round_button["width"] == 40
+window = tk.Toplevel()
+window.withdraw()
+assert window.manager is None
+window.wm_overrideredirect(1)
+window.deiconify()
+assert window.manager == "place"
+"""
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_downloads_are_pinned(self):
         for url, digest in (*pyrt.ARCHIVES.values(), *((u, d) for u, d, _ in pyrt.WHEELS.values())):
             self.assertTrue(url.startswith("https://"))
