@@ -22,6 +22,12 @@ class GlutTest(unittest.TestCase):
             native.prepare_graphics(config)
         return config
 
+    def test_unreferenced_example(self):
+        example = self.root / "examples"
+        example.mkdir()
+        (example / "CMakeLists.txt").write_text("find_package(GLUT REQUIRED)")
+        self.assertFalse(self.prepare("project(app)").prefixes)
+
     def test_glut(self):
         for script in ("find_package(GLUT REQUIRED)", "target_link_libraries(app PRIVATE GLUT::GLUT)",
                        "target_link_libraries(app\n freeglut GL)"):

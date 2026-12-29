@@ -313,6 +313,18 @@ def data_folder(stage: Path) -> Path:
     return found[0] if found else stage
 
 
+def stage_assets(build: Path, stage: Path) -> None:
+    source = build / "assets"
+    destination = data_folder(stage) / "assets"
+    if not source.is_dir() or destination.exists():
+        return
+    if source.is_symlink() or any(path.is_symlink() for path in source.rglob("*")):
+        raise ValueError("Refusing symbolic links in generated assets")
+    if any(path.is_symlink() for path in (destination, *destination.parents) if path.is_relative_to(stage)):
+        raise ValueError("Refusing symbolic links in asset destination")
+    shutil.copytree(source, destination)
+
+
 def install_data(build: Path, stage: Path, log) -> None:
     """Run the install rules for their data: the programs they also list are not built, so blanks stand in."""
     blanks = []
@@ -415,6 +427,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                     project / f"{stem}.c", "-o", objects[-1])
             run(*shared_link(words, objects, str(native / "libmain.so")), *wraps, cwd=build)
             install_data(build, stage, log)
+            stage_assets(build, stage)
             if stage.is_dir():  # a project without install rules ships no data this way
                 shutil.copytree(data_folder(stage), assets / "fca-data")
         for extra in data:

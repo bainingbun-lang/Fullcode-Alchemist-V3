@@ -344,6 +344,7 @@ def prepare_graphics(configuration: Configuration) -> None:
     scripts = "\n".join(re.sub(r"#[^\n]*", "", path.read_text(errors="replace"))
                         for path in configuration.source.rglob("CMakeLists.txt") if not path.is_symlink())
     sdl = _USES_SDL2.search(scripts)
+    scripts = re.sub(r"#[^\n]*", "", (configuration.source / "CMakeLists.txt").read_text(errors="replace"))
     if sdl:
         configuration.app_flags = "-DSDL_MAIN_HANDLED"
     if _GLUT.search(scripts) or _links(scripts, r"(?:(?:free)?glut(?:::glut)?|\$\{GLUT_LIBRAR(?:Y|IES)\})"):
