@@ -351,6 +351,8 @@ def prepare_graphics(configuration: Configuration) -> None:
         deps = [recipes.build(name, configuration.sysroot, Configuration) for name in ("sdl2", "opengl", "glu")]
         prefix = desktopgl.build_glut(configuration.sysroot, configuration.build.parent / "glut", *deps)
         configuration.prefixes.extend([prefix, *deps])
+        shared = f"-Wl,-Bdynamic {deps[0]}/lib/libSDL2.so -llog -lz -ldl -lm"
+        configuration.defines += [f"CMAKE_{language}_STANDARD_LIBRARIES={shared}" for language in ("C", "CXX")]
         configuration.applied.extend(["built-from-source:sdl2", "built-from-source:opengl",
                                       "built-from-source:glu", "glut-sdl2"])
     elif sdl and _links(scripts, r"(?:OpenGL::)?GL"):

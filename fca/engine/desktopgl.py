@@ -68,8 +68,6 @@ def build_glut(sysroot: Path, prefix: Path, sdl: Path, gl: Path, glu: Path) -> P
                     f"-I{prefix}/include", f"-I{sdl}/include/SDL2", f"-I{gl}/include", f"-I{glu}/include",
                     "-c", str(source / "glut.c"), "-o", str(obj)], check=True)
     subprocess.run(["llvm-ar", "rcs", str(libraries / "libfcaglut.a"), str(obj)], check=True)
-    system = sysroot / "usr/lib/aarch64-linux-android/28"
-    shared = " ".join(f'"{system / f"lib{name}.so"}"' for name in ("dl", "log", "m", "z"))
     for name in ("glut", "freeglut"):
-        (libraries / f"lib{name}.a").write_text(f'INPUT(-lfcaglut -lGLU -lGL "{sdl}/lib/libSDL2.so" {shared})\n')
+        (libraries / f"lib{name}.a").write_text("INPUT(-lfcaglut -lGLU -lGL)\n")
     return prefix

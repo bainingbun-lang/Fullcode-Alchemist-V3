@@ -39,7 +39,7 @@ class GlutTest(unittest.TestCase):
             prefix = config.prefixes[0]
             self.assertTrue((prefix / "include/GL/freeglut.h").is_file())
             self.assertIn("-lGLU -lGL", (prefix / "lib/libglut.a").read_text())
-            self.assertIn("libSDL2.so", (prefix / "lib/libglut.a").read_text())
+            self.assertTrue(any("libSDL2.so" in item for item in config.defines))
 
     def test_sdl_desktop_only(self):
         for lib in ("GL", "-lGL", "OpenGL::GL", "GLESv2", "GLESv3"):
