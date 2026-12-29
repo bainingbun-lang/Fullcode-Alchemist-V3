@@ -9,7 +9,7 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import jme, profiles, sfml
+from fca.engine import jme, profiles, raylib, sfml
 from fca.engine.native import survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
@@ -51,6 +51,8 @@ def choose(source: Path) -> str:
         return "sfml"
     if _contains(source, "pom.xml", r"org\.jmonkeyengine"):
         return "jme"
+    if raylib.detect(source):
+        return "raylib"
     if _contains(source, "CMakeLists.txt", r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6)\b"):
         return "survey"
     if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
@@ -88,6 +90,8 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         raise ValueError(f"--touch, --env, --import-data and --data only apply to SDL projects, not to the {route} route")
     if route == "sfml":
         return sfml.package(source, output, jobs)
+    if route == "raylib":
+        return raylib.package(source, output, jobs)
     if route == "profile":
         return profiles.build(profiles.find(source), source, output, jobs=jobs)
     if route == "pygame":
