@@ -1,6 +1,8 @@
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 #include <GL/glut.h>
+#include <math.h>
+#include "fca_font.h"
 
 static SDL_Window *window;
 static SDL_GLContext context;
@@ -8,8 +10,9 @@ static int width = 300, height = 300, dirty, running;
 static unsigned mode;
 static void (*display)(void), (*idle)(void);
 static void (*reshape)(int, int), (*motion)(int, int), (*passive)(int, int);
-static void (*keyboard)(unsigned char, int, int);
-static void (*special)(int, int, int);
+static void (*keyboard)(unsigned char, int, int), (*keyboard_up)(unsigned char, int, int);
+static void (*special)(int, int, int), (*special_up)(int, int, int);
+static int ignore_repeat;
 static void (*mouse)(int, int, int, int);
 
 void glutInit(int *argc, char **argv) { SDL_Init(SDL_INIT_VIDEO); }
@@ -21,6 +24,96 @@ void glutIdleFunc(void (*fn)(void)) { idle = fn; }
 void glutReshapeFunc(void (*fn)(int, int)) { reshape = fn; }
 void glutKeyboardFunc(void (*fn)(unsigned char, int, int)) { keyboard = fn; }
 void glutSpecialFunc(void (*fn)(int, int, int)) { special = fn; }
+void glutKeyboardUpFunc(void (*fn)(unsigned char, int, int)) { keyboard_up = fn; }
+void glutSpecialUpFunc(void (*fn)(int, int, int)) { special_up = fn; }
+void glutIgnoreKeyRepeat(int ignore) { ignore_repeat = ignore; }
+void glutSetKeyRepeat(int mode) { ignore_repeat = mode == 0; }
+void glutFullScreen(void) { dirty = 1; }
+void glutReshapeWindow(int w, int h) {}
+void glutPositionWindow(int x, int y) {}
+void glutSetCursor(int cursor) {}
+void glutSetWindowTitle(const char *title) {}
+void glutSetOption(int option, int value) {}
+void glutVisibilityFunc(void (*fn)(int)) {}
+void glutEntryFunc(void (*fn)(int)) {}
+void glutCloseFunc(void (*fn)(void)) {}
+void glutDestroyWindow(int id) { running = 0; }
+int glutCreateMenu(void (*fn)(int)) { return 1; }
+void glutAddMenuEntry(const char *label, int value) {}
+void glutAddSubMenu(const char *label, int menu) {}
+void glutAttachMenu(int button) {}
+int glutGetModifiers(void)
+{
+    SDL_Keymod state = SDL_GetModState();
+    return (state & KMOD_SHIFT ? GLUT_ACTIVE_SHIFT : 0) | (state & KMOD_CTRL ? GLUT_ACTIVE_CTRL : 0)
+        | (state & KMOD_ALT ? GLUT_ACTIVE_ALT : 0);
+}
+
+static int scale_of(void *font) { return font == GLUT_BITMAP_TIMES_ROMAN_24 || font == GLUT_BITMAP_HELVETICA_18 ? 2 : 1; }
+
+void glutBitmapCharacter(void *font, int character)
+{
+    int scale = scale_of(font);
+    unsigned char rows[32] = {0};
+    const unsigned char *glyph = SDLTest_FontData + (character & 255) * 8;
+    for (int y = 0; y < 8 * scale; y++) {
+        unsigned char bits = glyph[7 - y / scale];
+        for (int x = 0; x < 8 * scale; x++)
+            if (bits & (0x80 >> (x / scale))) rows[y * scale + x / 8] |= 0x80 >> (x % 8);
+    }
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glBitmap(8 * scale, 8 * scale, 0, scale, 8 * scale, 0, rows);
+}
+
+int glutBitmapWidth(void *font, int character) { return 8 * scale_of(font); }
+int glutBitmapHeight(void *font) { return 10 * scale_of(font); }
+int glutBitmapLength(void *font, const unsigned char *text) { return text ? 8 * scale_of(font) * (int)SDL_strlen((const char *)text) : 0; }
+void glutBitmapString(void *font, const unsigned char *text)
+{
+    while (text && *text) glutBitmapCharacter(font, *text++);
+}
+void glutStrokeCharacter(void *font, int character) {}
+int glutStrokeWidth(void *font, int character) { return 0; }
+
+static void cube(double size, GLenum kind)
+{
+    float h = (float)size / 2;
+    for (int axis = 0; axis < 3; axis++)
+        for (int side = -1; side <= 1; side += 2) {
+            float normal[3] = {0};
+            normal[axis] = (float)side;
+            glBegin(kind);
+            glNormal3fv(normal);
+            for (int corner = 0; corner < 4; corner++) {
+                float v[3];
+                v[axis] = side * h;
+                v[(axis + 1) % 3] = corner == 1 || corner == 2 ? h : -h;
+                v[(axis + 2) % 3] = corner > 1 ? side * h : -side * h;
+                glVertex3fv(v);
+            }
+            glEnd();
+        }
+}
+
+static void sphere(double radius, int slices, int stacks, GLenum kind)
+{
+    for (int i = 0; i < stacks; i++) {
+        glBegin(kind);
+        for (int j = 0; j <= slices; j++)
+            for (int k = 0; k < 2; k++) {
+                double polar = M_PI * (i + k) / stacks, turn = 2 * M_PI * j / slices;
+                double x = sin(polar) * cos(turn), y = sin(polar) * sin(turn), z = cos(polar);
+                glNormal3d(x, y, z);
+                glVertex3d(radius * x, radius * y, radius * z);
+            }
+        glEnd();
+    }
+}
+
+void glutSolidCube(double size) { cube(size, GL_TRIANGLE_FAN); }
+void glutWireCube(double size) { cube(size, GL_LINE_LOOP); }
+void glutSolidSphere(double radius, int slices, int stacks) { sphere(radius, slices, stacks, GL_TRIANGLE_STRIP); }
+void glutWireSphere(double radius, int slices, int stacks) { sphere(radius, slices, stacks, GL_LINE_STRIP); }
 void glutMouseFunc(void (*fn)(int, int, int, int)) { mouse = fn; }
 void glutMotionFunc(void (*fn)(int, int)) { motion = fn; }
 void glutPassiveMotionFunc(void (*fn)(int, int)) { passive = fn; }
@@ -88,16 +181,20 @@ static void dispatch(const SDL_Event *e)
         if (e->motion.state && motion) motion(e->motion.x, e->motion.y);
         if (!e->motion.state && passive) passive(e->motion.x, e->motion.y);
         break;
-    case SDL_KEYDOWN: {
-        int x, y, key = e->key.keysym.sym;
+    case SDL_KEYDOWN:
+    case SDL_KEYUP: {
+        int x, y, key = e->key.keysym.sym, down = e->type == SDL_KEYDOWN;
+        if (down && e->key.repeat && ignore_repeat) break;
         SDL_GetMouseState(&x, &y);
-        if (key >= 0 && key < 128 && keyboard) keyboard(key, x, y);
-        if (!special) break;
+        void (*plain)(unsigned char, int, int) = down ? keyboard : keyboard_up;
+        void (*named)(int, int, int) = down ? special : special_up;
+        if (key >= 0 && key < 128 && plain) plain(key, x, y);
+        if (!named) break;
         switch (key) {
-        case SDLK_LEFT: special(GLUT_KEY_LEFT, x, y); break;
-        case SDLK_UP: special(GLUT_KEY_UP, x, y); break;
-        case SDLK_RIGHT: special(GLUT_KEY_RIGHT, x, y); break;
-        case SDLK_DOWN: special(GLUT_KEY_DOWN, x, y); break;
+        case SDLK_LEFT: named(GLUT_KEY_LEFT, x, y); break;
+        case SDLK_UP: named(GLUT_KEY_UP, x, y); break;
+        case SDLK_RIGHT: named(GLUT_KEY_RIGHT, x, y); break;
+        case SDLK_DOWN: named(GLUT_KEY_DOWN, x, y); break;
         }
         break;
     }

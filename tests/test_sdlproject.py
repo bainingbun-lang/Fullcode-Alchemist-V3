@@ -1,0 +1,72 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from fca.cli.apk import choose
+from fca.engine import desktopgl, sdlapk, sdlproject
+
+
+class SdlProjectTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def write(self, name, text=""):
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        return path
+
+    def test_plain_sdl2_program(self):
+        self.write("src/main.cpp", '#include <SDL2/SDL.h>\n#include <SDL2/SDL_ttf.h>\n#include "Level.h"\n'
+                                   'int main() { TTF_OpenFont("res/a.ttf", 12); return SDLK_SPACE; }\n')
+        self.write("src/level.h")
+        self.write("res/a.ttf", "font")
+        info = sdlproject.describe(self.root)
+        self.assertEqual(info["satellites"], ["ttf"])
+        self.assertEqual(info["standard"], 14)
+        self.assertEqual(choose(self.root), "sdl")
+        self.assertEqual(sdlproject.data_root(self.root, info["sources"]), self.root)
+        with tempfile.TemporaryDirectory() as generated:
+            sdlproject._case_aliases(self.root, ["src"], Path(generated))
+            self.assertIn("level.h", (Path(generated) / "Level.h").read_text())
+            text = sdlproject.cmake_lists(info, self.root, Path(generated))
+        self.assertIn("SDL2_ttf::SDL2_ttf", text)
+
+    def test_windows_program_keeps_the_port_route(self):
+        self.write("main.c", "#include <windows.h>\n#include <SDL.h>\nint main(void) { return 0; }\n")
+        self.assertIsNone(sdlproject.describe(self.root))
+        self.write("main.c", "#ifdef _WIN32\n#include <windows.h>\n#endif\n#include <SDL.h>\n"
+                             "int main(void) { return 0; }\n")
+        self.assertIsNotNone(sdlproject.describe(self.root))
+
+    def test_data_skips_sources_and_binaries(self):
+        self.write("main.c")
+        self.write("img/a.png", "png")
+        self.write("app.exe", "x")
+        with tempfile.TemporaryDirectory() as target:
+            sdlproject.copy_data(self.root, Path(target))
+            self.assertEqual([p.name for p in Path(target).rglob("*") if p.is_file()], ["a.png"])
+
+    def test_cmake_with_glut_or_pkg_config_is_surveyed(self):
+        for script in ("find_package(GLUT REQUIRED)", "pkg_check_modules(SDL2 REQUIRED sdl2)"):
+            self.write("CMakeLists.txt", script)
+            self.assertEqual(choose(self.root), "survey")
+
+    def test_touch_layout(self):
+        layout = sdlproject.touch_layout(["up", "SPACE", "ESCAPE", "p"])
+        self.assertTrue(layout["stick"])
+        self.assertEqual([b["key"] for b in layout["buttons"]], ["SPACE", "P"])
+        self.assertIsNone(sdlproject.touch_layout([]))
+
+    def test_network_permission_only_when_used(self):
+        self.write("main.c", "int main(void) { return 0; }\n")
+        self.assertFalse(sdlapk.uses_network(self.root, ["-lSDL2"]))
+        self.assertTrue(sdlapk.uses_network(self.root, ["-lenet"]))
+        self.write("net.c", "void f(void) { socket(1, 2, 3); }\n")
+        self.assertTrue(sdlapk.uses_network(self.root, []))
+
+    def test_font_table(self):
+        source = self.write("font.c", "static unsigned char SDLTest_FontData[] = {\n /* 0x41 */ 0x18, 0x24,\n};\n")
+        self.assertIn("{0x18,0x24}", desktopgl.font_table(source))

@@ -24,6 +24,10 @@ _SKIPPED_SUFFIXES = _UNITS | _HEADERS | {
 }
 _SKIPPED_NAMES = {"makefile", "gnumakefile", "meson.build", "cmakelists.txt", "readme.md", "license"}
 _MAX_DATA = 512 * 1024 * 1024
+_CXX20 = re.compile(r"#\s*include\s*<(?:ranges|span|format|concepts|numbers|bit)>|\bstd::(?:ranges|span|format|numbers)\b")
+_CXX17 = re.compile(r"#\s*include\s*<(?:optional|variant|any|filesystem|string_view|charconv)>|\bif\s+constexpr\b"
+                    r"|\bstd::(?:optional|variant|any|filesystem|string_view|byte|clamp|gcd|lcm)\b"
+                    r"|\bauto\s*&{0,2}\s*\[\s*\w+\s*,|\[\[(?:nodiscard|maybe_unused|fallthrough)\]\]")
 
 
 def _code_files(source: Path):
@@ -44,6 +48,13 @@ def _unguarded_windows(text: str) -> bool:
         elif not depth and re.match(r'#\s*include\s*[<"](?:windows|windowsx|conio)\.h', line, re.I):
             return True
     return False
+
+
+def cxx_standard(texts) -> int:
+    texts = list(texts)
+    if any(_CXX20.search(text) for text in texts):
+        return 20
+    return 17 if any(_CXX17.search(text) for text in texts) else 14
 
 
 def describe(source: Path) -> dict | None:
@@ -78,6 +89,7 @@ def describe(source: Path) -> dict | None:
         "glut": glut,
         "gl": glut or any(re.fullmatch(r"(?:SDL2/)?SDL_opengl\.h|GL/glu?\.h", header) for header in included),
         "keys": report["input"]["keys"],
+        "standard": cxx_standard(texts.values()),
     }
 
 
@@ -107,7 +119,7 @@ def _case_aliases(project: Path, include_dirs: list[str], generated: Path) -> No
             alias.write_text(f'#include "{matches[0].resolve().as_posix()}"\n')
 
 
-def data_root(source: Path, sources: list[str]) -> Path:
+def data_root(source: Path, sources: list[str]) -> Path | None:
     literals = set()
     for path in _code_files(source):
         for literal in _LITERAL.findall(path.read_text(errors="replace")):
@@ -127,7 +139,14 @@ def data_root(source: Path, sources: list[str]) -> Path:
                 continue
         return found
 
-    return max(bases, key=hits)
+    best = max(bases, key=hits)
+    return best if hits(best) else None
+
+
+def stage_data(source: Path, destination: Path) -> None:
+    units = [path.relative_to(source).as_posix() for path in _code_files(source) if path.suffix.lower() in _UNITS]
+    if root := data_root(source, units):
+        copy_data(root, destination)
 
 
 def copy_data(root: Path, destination: Path) -> int:
@@ -171,7 +190,10 @@ def _quoted(path: str) -> str:
 def cmake_lists(info: dict, project: Path, generated: Path) -> str:
     cxx = any(Path(name).suffix.lower() != ".c" for name in info["sources"])
     lines = ["cmake_minimum_required(VERSION 3.16)", f"project(fcaapp {'C CXX' if cxx else 'C'})",
-             "set(CMAKE_CXX_STANDARD 17)"]
+             f"set(CMAKE_CXX_STANDARD {info['standard']})",
+             "add_compile_options(-w $<$<COMPILE_LANGUAGE:CXX>:-fno-strict-return> "
+             "$<$<COMPILE_LANGUAGE:CXX>:-Wno-c++11-narrowing> $<$<COMPILE_LANGUAGE:CXX>:-Wno-register>\n"
+             "    $<$<COMPILE_LANGUAGE:C>:-Wno-implicit-function-declaration> $<$<COMPILE_LANGUAGE:C>:-Wno-int-conversion>)"]
     libraries = []
     if info["sdl"]:
         lines.append("find_package(SDL2 REQUIRED)")
@@ -215,7 +237,7 @@ def package(source: Path, output: Path, jobs: int, *, touch: Path | None = None,
         if path.is_symlink():
             path.unlink()
     _case_aliases(project, info["include_dirs"], generated)
-    copy_data(data_root(source, info["sources"]), assets)
+    copy_data(data_root(source, info["sources"]) or source, assets)
     final = output / "source"
     (project / "CMakeLists.txt").write_text(cmake_lists(info, final, generated))
     for alias in generated.rglob("*"):

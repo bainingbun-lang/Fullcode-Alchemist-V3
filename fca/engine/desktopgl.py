@@ -1,6 +1,7 @@
 """Desktop OpenGL for Qt programs: gl4es as one shared library, plus the GLEW and GLUT stand-ins."""
 from __future__ import annotations
 
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -48,11 +49,20 @@ def redirect(library: Path, names: tuple[str, ...]) -> None:
     subprocess.run(["patchelf", "--add-needed", "libctxhook.so", str(library)], check=True)
 
 
+def font_table(source: Path) -> str:
+    found = re.search(r"SDLTest_FontData\[\]\s*=\s*\{(.*?)\n\};", source.read_text(), re.S)
+    if not found:
+        raise ValueError(f"no bitmap font in {source}")
+    values = re.findall(r"0x[0-9a-fA-F]{2}", re.sub(r"/\*.*?\*/", "", found[1], flags=re.S))
+    return "static const unsigned char SDLTest_FontData[] = {" + ",".join(values) + "};\n"
+
+
 def build_glut(sysroot: Path, prefix: Path, sdl: Path, gl: Path, glu: Path) -> Path:
     source = HERE / "sdl"
     libraries = prefix / "lib"
     libraries.mkdir(parents=True, exist_ok=True)
     shutil.copytree(source / "GL", prefix / "include/GL", dirs_exist_ok=True)
+    (prefix / "include/fca_font.h").write_text(font_table(sdl.parent / "src/src/test/SDL_test_font.c"))
     obj = prefix / "glut.o"
     subprocess.run(["clang", "--target=aarch64-linux-android28", f"--sysroot={sysroot}", "-O2", "-fPIC",
                     f"-I{prefix}/include", f"-I{sdl}/include/SDL2", f"-I{gl}/include", f"-I{glu}/include",

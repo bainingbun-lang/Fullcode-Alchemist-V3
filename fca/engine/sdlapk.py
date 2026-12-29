@@ -8,7 +8,8 @@ import subprocess
 from pathlib import Path
 
 from fca.build.android import _LAUNCHER_TEMPLATE, _manifest_xml, _stdio_log_source
-from fca.engine import qtapk
+from fca.analysis.networking import detect_networking
+from fca.engine import qtapk, sdlproject
 
 # the activity loads libmain.so and calls SDL_main; desktop programs read their data from the current folder
 # SDL cannot open a folder picker on Android, so the launcher asks for the game's folder and copies it in
@@ -308,6 +309,14 @@ def shared_link(words: list[str], objects: list[str], output: str) -> list[str]:
             "-Wl,--no-undefined"]
 
 
+def uses_network(source: Path, words: list[str]) -> bool:
+    if any(re.search(r"(?:^-l|/lib)(?:curl|enet|SDL[23]_net|ssl)\b", word) for word in words):
+        return True
+    return any(path.suffix.lower() in (".c", ".cc", ".cpp", ".cxx") and path.is_file()
+               and detect_networking(path.read_text(errors="replace"))["needs_internet"]
+               for path in source.rglob("*"))
+
+
 def data_folder(stage: Path) -> Path:
     found = sorted(path for pattern in ("share/games/*", "share/*") for path in stage.glob(pattern)
                    if path.is_dir() and path.name not in ("games", "doc", "man", "icons", "applications", "pixmaps",
@@ -350,7 +359,7 @@ def install_data(build: Path, stage: Path, log) -> None:
 
 
 def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (), touch: Path | None = None,
-            env: tuple[str, ...] = (), marker: str | None = None, *, internet: bool = True) -> Path:
+            env: tuple[str, ...] = (), marker: str | None = None, *, internet: bool | None = None) -> Path:
     library = android_library(build)
     if library and (env or marker):
         raise ValueError("--env and --import-data only apply to projects FCA links itself")
@@ -364,6 +373,8 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
         name = Path(words[words.index("-o") + 1]).name
         sdl = _sdl_library(build, words)
     sdl = sdl.resolve()
+    if internet is None:
+        internet = bool(library) or uses_network(output / "source", words)
     java = sdl.parents[2] / "src/android-project/app/src/main/java"
     if not java.is_dir():
         raise ValueError(f"SDL3 Java sources not found next to {sdl}")
@@ -433,6 +444,8 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
             stage_assets(build, stage)
             if stage.is_dir():  # a project without install rules ships no data this way
                 shutil.copytree(data_folder(stage), assets / "fca-data")
+            if not data and not (assets / "fca-data").exists():
+                sdlproject.stage_data(output / "source", assets / "fca-data")
         for extra in data:
             shutil.copytree(extra, assets / "fca-data", dirs_exist_ok=True)
         shutil.copy2(sdl, native)

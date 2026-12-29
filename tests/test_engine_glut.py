@@ -16,6 +16,9 @@ class GlutTest(unittest.TestCase):
 
     def prepare(self, script):
         (self.root / "CMakeLists.txt").write_text(script)
+        font = self.root / "src/src/test/SDL_test_font.c"
+        font.parent.mkdir(parents=True, exist_ok=True)
+        font.write_text("static unsigned char SDLTest_FontData[] = {\n /* 0x41 */ 0x18, 0x24,\n};\n")
         config = native.Configuration(self.root, self.root / "build", self.root / "sysroot")
         with patch.object(native.recipes, "build", side_effect=lambda name, *_: self.root / name), \
                 patch.object(desktopgl.subprocess, "run"):
@@ -60,6 +63,7 @@ class GlutTest(unittest.TestCase):
         source = desktopgl.HERE / "sdl"
         (self.root / "GL").mkdir()
         (self.root / "GL/glu.h").touch()
+        (self.root / "fca_font.h").write_text("static const unsigned char SDLTest_FontData[2048];\n")
         program = self.root / "callbacks.c"
         program.write_text(r"""
 #include <assert.h>
@@ -101,5 +105,5 @@ int main(void) {
 """)
         exe = self.root / "callbacks"
         subprocess.run(["cc", f"-I{source}", f"-I{self.root}", "-I/usr/include/SDL2", str(program),
-                        "-lSDL2", "-o", str(exe)], check=True)
+                        "-lSDL2", "-lGL", "-lm", "-o", str(exe)], check=True)
         subprocess.run([exe], check=True, timeout=5)
