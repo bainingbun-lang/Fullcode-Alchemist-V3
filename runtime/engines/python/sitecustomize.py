@@ -1,5 +1,21 @@
 import builtins
+import random
 import sys
+
+_randrange = random.Random.randrange
+
+
+def _whole(value):
+    return int(value) if isinstance(value, float) and value.is_integer() else value
+
+
+def _old_randrange(self, start, stop=None, step=1):
+    """Programs written before Python 3.12 pass whole floats such as width / 2."""
+    return _randrange(self, _whole(start), _whole(stop), _whole(step))
+
+
+random.Random.randrange = _old_randrange
+random.randrange = random._inst.randrange
 
 _import = builtins.__import__
 
