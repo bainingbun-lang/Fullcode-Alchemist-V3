@@ -82,3 +82,8 @@ class PlainSourcesTests(unittest.TestCase):
             external.write_text("int main() {}")
             (self.root / "other.c").symlink_to(external)
             self.assertEqual(self.model().sources, ("main.c",))
+
+    def test_nested_include_root(self):
+        self.write("src/main.c", "#include <game/api.h>\nint main(void) {}")
+        self.write("include/game/api.h", "void play(void);")
+        self.assertEqual(self.model().include_dirs, ("include",))

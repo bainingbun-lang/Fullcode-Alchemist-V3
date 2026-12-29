@@ -315,13 +315,13 @@ def data_folder(stage: Path) -> Path:
 
 def stage_assets(build: Path, stage: Path) -> None:
     source = build / "assets"
+    if stage.is_symlink() or any(path.is_symlink() for path in stage.rglob("*")):
+        raise ValueError("Refusing symbolic links in installed data")
     destination = data_folder(stage) / "assets"
     if not source.is_dir() or destination.exists():
         return
     if source.is_symlink() or any(path.is_symlink() for path in source.rglob("*")):
         raise ValueError("Refusing symbolic links in generated assets")
-    if any(path.is_symlink() for path in (destination, *destination.parents) if path.is_relative_to(stage)):
-        raise ValueError("Refusing symbolic links in asset destination")
     shutil.copytree(source, destination)
 
 

@@ -67,3 +67,13 @@ class PortMakeTests(unittest.TestCase):
     def test_first_prerequisite_only(self):
         model = self.model("game: main.c tool.c\n\tcc $< -o $@\n", ["main.c", "tool.c"])
         self.assertEqual(model.sources, ("main.c",))
+
+    def test_default_link_output(self):
+        result = self.model("game: main.o other.o\n\tg++ main.o -lm\n", ["main.cpp", "other.cpp"])
+        self.assertEqual(result.sources, ("main.cpp",))
+
+    def test_compact_output_and_dependencies(self):
+        for flag in ("-M", "-MM"):
+            with self.assertRaises(ValueError):
+                self.model(f"game: main.c\n\tgcc {flag} main.c\n", ["main.c"])
+        self.assertEqual(self.model("app: main.c\n\tgcc -oapp main.c\n", ["main.c"]).sources, ("main.c",))

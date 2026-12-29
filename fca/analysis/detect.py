@@ -322,6 +322,7 @@ def _plain_target(root: Path, files: list[tuple[Path, str]]) -> dict | None:
         code = _PLAIN_TOKEN.sub(strip_token, text)
         if suffix in _HEADER_SUFFIXES:
             headers.add(relative.parent)
+            headers.update(parent for parent in relative.parents if parent.name.lower() in ("include", "headers", "inc"))
         elif relative.parent == Path(".") or relative.parts[0].lower() in ("src", "source"):
             units.add(relative)
             code = re.sub(r"(?m)^[ \t]*#.*$", "", code)

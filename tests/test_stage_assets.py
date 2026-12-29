@@ -23,3 +23,11 @@ def test_assets_reject_links(tmp_path):
     (source / "outside").symlink_to(tmp_path)
     with pytest.raises(ValueError):
         stage_assets(tmp_path, tmp_path / "stage")
+
+
+def test_installed_asset_link(tmp_path):
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / "assets").symlink_to(tmp_path)
+    with pytest.raises(ValueError):
+        stage_assets(tmp_path, stage)

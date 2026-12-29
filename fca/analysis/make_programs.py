@@ -150,7 +150,16 @@ def _direct_link(name: str, inputs: list[str], lines: list[str], files: Set[str]
             words = shlex.split(line)
         except ValueError:
             continue
-        if "-c" in words or "-shared" in words or "-o" not in words:
+        if not words or any(flag in words for flag in ("-c", "-shared", "-S", "-E", "-M", "-MM", "-fsyntax-only")):
+            continue
+        for position, word in enumerate(words):
+            if word.startswith("-o") and len(word) > 2:
+                words[position:position + 1] = ["-o", word[2:]]
+                break
+        compiler = words[0].lstrip("@+-").rsplit("/", 1)[-1]
+        if "-o" not in words and compiler in ("cc", "c++", "gcc", "g++", "clang", "clang++"):
+            words.extend(["-o", "$@"])
+        if "-o" not in words:
             continue
         index = words.index("-o")
         if index + 1 >= len(words):
