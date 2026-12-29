@@ -74,6 +74,25 @@ class SfmlTests(unittest.TestCase):
             sfml.runtime(self.root, [], 1, self.fail)
         self.assertFalse((self.root / "sfml.tar.gz").exists())
 
+    def test_android_runtime_fixes(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            window = root / "src/SFML/Window"
+            graphics = root / "src/SFML/Graphics"
+            window.mkdir(parents=True)
+            graphics.mkdir(parents=True)
+            (window / "EglContext.cpp").write_text(
+                "#include <glad/egl.h>\n    (void) owner;\n    eglCheck(m_surface = eglCreateWindowSurface(d));\n")
+            (graphics / "RenderTarget.cpp").write_text("if (GLEXT_blend_minmax || GLEXT_blend_subtract)")
+            sfml.wait_for_surface(root)
+            sfml.guard_blend_equation(root)
+            context = (window / "EglContext.cpp").read_text()
+            self.assertIn("createSurface(states.window)", context)
+            self.assertIn("if (m_surface == EGL_NO_SURFACE)", context)
+            self.assertEqual((graphics / "RenderTarget.cpp").read_text(), "if (GLEXT_blend_subtract)")
+            with self.assertRaises(ValueError):
+                sfml.guard_blend_equation(root)
+
     def test_unrelated_mentions(self):
         for code in ("message(STATUS sfml-graphics)", "#[[\nfind_package(SFML 2)\n]]"):
             self.cmake.write_text(code)

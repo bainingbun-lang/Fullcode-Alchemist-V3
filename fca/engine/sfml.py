@@ -83,6 +83,41 @@ namespace sf
     window.write_text(text)
 
 
+def guard_blend_equation(root: Path) -> None:
+    target = root / "src/SFML/Graphics/RenderTarget.cpp"
+    text = target.read_text()
+    old = "if (GLEXT_blend_minmax || GLEXT_blend_subtract)"
+    if old not in text:
+        raise ValueError("SFML sources changed: the blend equation fix no longer applies")
+    target.write_text(text.replace(old, "if (GLEXT_blend_subtract)"))
+
+
+def wait_for_surface(root: Path) -> None:
+    context = root / "src/SFML/Window/EglContext.cpp"
+    text = context.read_text()
+    for old, new in (
+        ("#include <glad/egl.h>", "#include <glad/egl.h>\n#include <SFML/System/Sleep.hpp>"),
+        ("    (void) owner;\n", """    (void) owner;
+    for (int i = 0; i < 500 && !states.window; ++i)
+    {
+        states.updated = true;
+        states.mutex.unlock();
+        sf::sleep(sf::milliseconds(10));
+        states.mutex.lock();
+    }
+    if (states.window)
+        createSurface(states.window);
+    states.updated = true;
+"""),
+        ("    eglCheck(m_surface = eglCreateWindowSurface(",
+         "    if (m_surface == EGL_NO_SURFACE)\n        eglCheck(m_surface = eglCreateWindowSurface("),
+    ):
+        if old not in text:
+            raise ValueError("SFML sources changed: the window surface fix no longer applies")
+        text = text.replace(old, new, 1)
+    context.write_text(text)
+
+
 def runtime(cache: Path, flags: list[str], jobs: int, run) -> tuple[Path, Path]:
     root = cache / "SFML-2.6.2"
     build = cache / "build"
@@ -97,6 +132,8 @@ def runtime(cache: Path, flags: list[str], jobs: int, run) -> tuple[Path, Path]:
         with tarfile.open(archive) as package:
             package.extractall(cache, filter="data")
         adapt(root)
+        wait_for_surface(root)
+        guard_blend_equation(root)
         (root / ".adapted").touch()
     run("cmake", "-S", root, "-B", build, *flags, "-DBUILD_SHARED_LIBS=ON")
     run("cmake", "--build", build, "-j", jobs)
@@ -167,7 +204,7 @@ def package(source: Path, output: Path, jobs: int) -> Path:
     host = ndk / "toolchains/llvm/prebuilt/linux-x86_64"
     if not host.is_dir():
         raise ValueError("SFML requires the Linux x86_64 Android NDK")
-    version = hashlib.sha256((ndk / "source.properties").read_bytes()).hexdigest()[:10]
+    version = hashlib.sha256((ndk / "source.properties").read_bytes() + Path(__file__).read_bytes()).hexdigest()[:10]
     cache = qtapk.deps().resolve() / f"sfml-2.6.2-{version}"
     flags = configure(ndk)
     output.mkdir(parents=True)
