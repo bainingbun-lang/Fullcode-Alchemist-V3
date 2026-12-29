@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
+import re
 import shlex
 
 from fca.analysis.make_objects import resolve_make_objects
 from fca.analysis.make_programs import find_make_programs
-from fca.analysis.make_variables import expand_make_variables
+from fca.analysis.make_variables import _CONTINUATION, _expand, _without_comment, expand_make_variables
 
 _FLAG_SUFFIXES = ("CPPFLAGS", "CFLAGS", "CXXFLAGS")
 _LIBRARY_SUFFIXES = ("LIBS", "LDLIBS", "LDFLAGS")
@@ -57,6 +58,31 @@ def _options(words: list[str], option: str) -> list[str]:
     return values
 
 
+_RULE = re.compile(r"([^\t:=][^:=]*?)\s*::?(?![:=])([^;=]*)(?:;.*)?")
+
+
+def _default_goal(text: str, variables: dict[str, str], files: set[str]) -> set[str]:
+    """Every target that a plain `make` builds."""
+    rules: dict[str, list[str]] = {}
+    first = None
+    for line in _CONTINUATION.sub(r"\1 ", text).splitlines():
+        match = None if line.startswith("\t") else _RULE.fullmatch(_without_comment(line).strip())
+        if not match:
+            continue
+        targets = _expand(match[1], variables, files).split()
+        for target in targets:
+            rules.setdefault(target, []).extend(_expand(match[2], variables, files).replace("|", " ").split())
+        if first is None and targets and not targets[0].startswith(".") and "%" not in targets[0]:
+            first = targets[0]
+    pending, built = [variables.get(".DEFAULT_GOAL") or first], set()
+    while pending:
+        target = pending.pop()
+        if target and target not in built:
+            built.add(target)
+            pending.extend(rules.get(target, []))
+    return built
+
+
 def analyze_make_project(text: str, files: set[str], overrides: dict[str, str] | None = None, *,
                          port: bool = False) -> dict:
     overrides = dict(overrides or {})
@@ -89,4 +115,9 @@ def analyze_make_project(text: str, files: set[str], overrides: dict[str, str] |
                 defines=_unique(_options(words, "-D")),
                 make_libraries=_unique(lib.lower() for lib in linked if lib.lower() not in _SYSTEM_LIBS),
             )
+    if len(targets) > 1:
+        built = _default_goal(text, variables, files)
+        for target in targets:
+            if target["name"] in built:
+                target["default"] = True
     return {"targets": targets, "link_libraries": libraries}

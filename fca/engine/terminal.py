@@ -4,7 +4,8 @@ import re
 import shutil
 from pathlib import Path
 
-from fca.analysis.detect import _code_only, _MAIN_DEFINITION
+from fca.analysis.detect import _code_only, _MAIN_DEFINITION, analyze_project
+from fca.analysis.programs import choice_note, choose_programs
 from fca.engine import native, sdlapk
 
 _RUNTIME = Path(__file__).parent / "ports/terminal"
@@ -24,10 +25,37 @@ def _files(source):
             yield relative
 
 
-def matches(source: Path) -> bool:
+def _mains(source: Path) -> list[Path]:
+    return [relative for relative in _files(source) if relative.suffix == ".c"
+            and _MAIN_DEFINITION.search(_code_only((source / relative).read_text(errors="replace")))]
+
+
+def other_programs(source: Path, program: str | None = None) -> set[Path]:
+    """Files holding the main of a program that is not the one being built."""
+    mains = _mains(source)
+    if len(mains) < 2:
+        return set()
+    report = analyze_project(source, port=True)
+    executables = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]]
+    chosen = choose_programs(source, executables, program)
+    if len(chosen) != 1:
+        return set()
+    others = {path for path in mains if path.as_posix() not in chosen[0]["sources"]}
+    if len(mains) - len(others) != 1:
+        return set()
+    if not program and (note := choice_note(chosen[0], executables)):
+        print(note)
+    return others
+
+
+def matches(source: Path, program: str | None = None) -> bool:
     curses = init = False
     entries = 0
+    mains = _mains(source)
+    skipped = other_programs(source, program) if len(mains) > 1 else set()
     for relative in _files(source):
+        if relative in skipped:
+            continue
         code = (source / relative).read_text(errors="replace")
         if not any(token in code for token in ("curses", "initscr", "main", "SDL", "GL", "raylib")):
             continue
@@ -43,14 +71,17 @@ def matches(source: Path) -> bool:
     return curses and init and entries == 1
 
 
-def prepare(source: Path, target: Path):
+def prepare(source: Path, target: Path, program: str | None = None):
     shutil.copytree(_RUNTIME, target)
     units = []
     includes = {"game"}
     rows, columns = 30, 80
     cancellation = False
     folders = {"tmp"}
+    skipped = other_programs(source, program)
     for relative in _files(source):
+        if relative in skipped:
+            continue
         if not re.fullmatch(r"[\w ./+()-]+", relative.as_posix()):
             raise ValueError(f"unsupported terminal source path: {relative}")
         dest = target / "game" / relative
@@ -102,9 +133,9 @@ endif()
 """)
 
 
-def build(source: Path, output: Path, jobs: int, data=(), env=(), touch=None, marker=None):
+def build(source: Path, output: Path, jobs: int, data=(), env=(), touch=None, marker=None, program=None):
     output.mkdir(parents=True, exist_ok=False)
-    prepare(source, output / "terminal")
+    prepare(source, output / "terminal", program)
     sysroot = native.ndk_sysroot()
     report = native.survey(output / "terminal", output, jobs=jobs, sysroot=sysroot)
     if not report["configured"]:

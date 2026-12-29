@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 from fca.analysis.detect import analyze_project
+from fca.analysis.programs import choice_note, choose_programs
 from fca.engine import depends
 
 _UNITS = {".c", ".cc", ".cpp", ".cxx"}
@@ -60,12 +61,13 @@ def cxx_standard(texts) -> int:
     return 17 if any(_CXX17.search(text) for text in texts) else 14
 
 
-def describe(source: Path) -> dict | None:
+def describe(source: Path, program: str | None = None) -> dict | None:
     source = Path(source)
     if (source / "CMakeLists.txt").is_file():
         return None
     report = analyze_project(source, port=True)
-    targets = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]]
+    executables = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]]
+    targets = choose_programs(source, executables, program)
     if len(targets) != 1:
         return None
     texts = {path: path.read_text(errors="replace") for path in _code_files(source)}
@@ -78,11 +80,12 @@ def describe(source: Path) -> dict | None:
     if any(_unguarded_windows(text) or _SDL1_ONLY.search(text) for text in texts.values()):
         return None
     target = targets[0]
-    name = target["name"]
+    name = Path(target["name"]).name
     if name.lower() in _GENERIC_NAMES:
         name = source.name
     name = re.sub(r"[^A-Za-z0-9_-]", "_", name)
     return {
+        "note": None if program else choice_note(target, executables),
         "name": name if name[:1].isalpha() else f"app_{name}",
         "sources": target["sources"],
         "include_dirs": target.get("include_dirs", []),
@@ -243,12 +246,14 @@ def cmake_lists(info: dict, project: Path, generated: Path) -> str:
 
 
 def package(source: Path, output: Path, jobs: int, *, trust: bool = False, touch: Path | None = None, env: tuple[str, ...] = (),
-            marker: str | None = None, data: tuple[Path, ...] = ()) -> Path:
+            marker: str | None = None, data: tuple[Path, ...] = (), program: str | None = None) -> Path:
     from fca.engine.native import survey
 
-    info = describe(source)
+    info = describe(source, program)
     if info is None:
         raise ValueError("not a plain SDL2 or GLUT program")
+    if info["note"]:
+        print(info["note"])
     output.mkdir(parents=True, exist_ok=True)
     if not (output / _MARKER).is_file():
         taken = [name for name in _OWNED if (output / name).exists() or (output / name).is_symlink()]

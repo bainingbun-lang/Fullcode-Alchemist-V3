@@ -41,6 +41,7 @@ def add_apk(commands) -> None:
                       help="SDL and Allegro 5 only: folder copied into the folder the game starts in")
     make.add_argument("--arg", action="append", default=[], help="Rust SDL2 only: argument given to the program")
     make.add_argument("--repair-log", type=Path, help="Python only: restore missing asset filename case from logcat")
+    make.add_argument("--program", help="C/C++ only: executable to build when the project defines several")
     make.add_argument("--entry", help="Python only: script to start, relative to the source, or '-m package'")
     make.add_argument("--engine-version", help="Ren'Py only: version of the game when it cannot be read, e.g. 8.6.1")
 
@@ -49,7 +50,7 @@ def _contains(source: Path, name: str, pattern: str) -> bool:
     return any(re.search(pattern, path.read_text(errors="replace")) for path in source.rglob(name) if path.is_file())
 
 
-def choose(source: Path) -> str:
+def choose(source: Path, program: str | None = None) -> str:
     if profiles.find(source):
         return "profile"
     engine = detect_engine(source)
@@ -76,9 +77,9 @@ def choose(source: Path) -> str:
             (source / "CMakeLists.txt").is_file() and depends.uses_glfw(source)):
         return "survey"
     if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
-        if terminal.matches(source):
+        if terminal.matches(source, program):
             return "terminal"
-        if sdlproject.describe(source):
+        if sdlproject.describe(source, program):
             return "sdl"
         return "port"
     if swing.detect(source):
@@ -103,14 +104,16 @@ def jme_application(source: Path) -> str:
 
 
 def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, engine_version=None, defines=(), touch=None,
-             env=(), marker=None, data=(), arguments=(), entry=None, repair_log=None) -> Path:
+             env=(), marker=None, data=(), arguments=(), entry=None, repair_log=None, program=None) -> Path:
     source, output = Path(source).resolve(), Path(output).resolve()
     if not source.is_dir():
         raise ValueError(f"not a directory: {source}")
     if output == source or output.is_relative_to(source) or source.is_relative_to(output):
         raise ValueError("--output must be outside the source")
-    route = choose(source)
+    route = choose(source, program)
     print(f"route: {route}")
+    if program is not None and route not in ("port", "sdl", "terminal"):
+        raise ValueError(f"--program does not apply to the {route} route")
     if repair_log is not None and route not in pythonapk.KINDS:
         raise ValueError("--repair-log requires a Python project")
     if route in ("gradle", "survey", "profile", "sfml", "rust", "qmake") and not trust:
@@ -123,10 +126,10 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
         return rustapk.package(source, output, jobs, data=tuple(Path(folder).resolve() for folder in data),
                                env=tuple(env), touch=touch, marker=marker, arguments=tuple(arguments))
     if route == "terminal":
-        return terminal.build(source, output, jobs, data, env, touch, marker)
+        return terminal.build(source, output, jobs, data, env, touch, marker, program)
     if route == "sdl":
         return sdlproject.package(source, output, jobs, trust=trust, touch=touch, env=tuple(env), marker=marker,
-                                  data=tuple(Path(folder).resolve() for folder in data))
+                                  data=tuple(Path(folder).resolve() for folder in data), program=program)
     if route == "allegro":
         return allegro.build(source, output, jobs=jobs, touch=touch, env=env, marker=marker, data=data)
     if (touch or env or marker or data) and route != "survey":
@@ -184,7 +187,7 @@ def make_apk(source: Path, output: Path, *, trust=False, online=False, jobs=2, e
             raise failure
         print(f"{failure}\ntrying the port route")
         output = output / "port"
-    report = port(source, output, trust=trust)
+    report = port(source, output, trust=trust, program=program)
     if not report["apk"]:
         for gap in report["unsolved"][:10]:
             print(f"unsolved {gap['kind']} {gap['file']}:{gap['line']} {gap['message']}")
@@ -241,5 +244,6 @@ def run_apk(args) -> int:
         print(make_apk(source, args.output or Path("fca-out"), trust=args.trust, online=args.online, jobs=args.jobs,
                    engine_version=args.engine_version, defines=args.define, touch=args.touch,
                    env=args.env, marker=args.import_data,
-                   data=args.data, arguments=args.arg, entry=args.entry, repair_log=args.repair_log))
+                   data=args.data, arguments=args.arg, entry=args.entry, repair_log=args.repair_log,
+                   program=args.program))
     return 0

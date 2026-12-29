@@ -269,9 +269,10 @@ def _msbuild_target(root: Path, project_path: Path, parsed: dict) -> dict:
 
     def resolve(value: str) -> Path | None:
         relative = PureWindowsPath(value.replace("$(ProjectDir)", "")).as_posix()
-        if "$(" in relative or relative.startswith("/") or ".." in Path(relative).parts:
+        if "$(" in relative or relative.startswith("/") or re.match(r"[A-Za-z]:", relative):
             return None
-        return base / relative
+        path = Path(posixpath.normpath(base / relative))
+        return path if _inside_root(root, path) and path.is_relative_to(root) else None
 
     sources = []
     for name in parsed["sources"]:
@@ -474,9 +475,11 @@ def analyze_project(root: Path, make_vars: dict[str, str] | None = None, *, port
                     if path.is_dir() and _inside_root(root, path):
                         include_dirs.add(relative)
                 item["include_dirs"] = sorted(include_dirs)
+                if made_make_targets:
+                    item.pop("default", None)
                 if not any(existing["name"] == item["name"] for existing in targets):
                     targets.append(item)
-                    made_make_targets = True
+            made_make_targets = bool(targets)
             link_libraries.update(made["link_libraries"])
 
     projects = sorted((path, text) for path, text in extras if path.suffix.lower() == ".vcxproj")

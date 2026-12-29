@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from fca.analysis.detect import analyze_project
+from fca.analysis.programs import choice_note, choose_programs
 
 SOURCE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx"}
 _CMAKE_STATIC = ["-DCMAKE_C_COMPILER_WORKS=1", "-DCMAKE_CXX_COMPILER_WORKS=1", "-DCMAKE_SYSTEM_NAME=Windows"]
@@ -35,6 +36,11 @@ def _relative(root: Path, text: str, base: Path) -> str | None:
         return None
 
 
+def _ambiguous(targets: list[dict]) -> str:
+    names = ", ".join(sorted({t["name"] for t in targets})) or "none"
+    return f"choose one program with --program: {names}"
+
+
 def _cmake_reply(root: Path, build: Path, program: str | None) -> Model:
     reply = build / ".cmake/api/v1/reply"
     index = json.loads(sorted(reply.glob("index-*.json"))[-1].read_text())
@@ -44,9 +50,15 @@ def _cmake_reply(root: Path, build: Path, program: str | None) -> Model:
     for entry in model["configurations"][0]["targets"]:
         target = json.loads((reply / entry["jsonFile"]).read_text())
         targets[target["id"]] = target
-    programs = [t for t in targets.values() if t["type"] == "EXECUTABLE" and (not program or t["name"] == program)]
+    executables = [{"name": t["name"], "id": t["id"],
+                    "sources": [name for s in t.get("sources", []) if (name := _relative(root, s["path"], root))]}
+                   for t in targets.values() if t["type"] == "EXECUTABLE"]
+    declared = model["configurations"][0].get("projects") or [{}]
+    programs = choose_programs(root, executables, program, declared[0].get("name"))
     if len(programs) != 1:
-        raise ValueError("choose one program with --program: " + (", ".join(sorted(t["name"] for t in programs)) or "none"))
+        raise ValueError(_ambiguous(programs or executables))
+    if not program and (note := choice_note(programs[0], executables)):
+        print(note)
     pending, chosen = [programs[0]["id"]], []
     while pending:
         identifier = pending.pop()
@@ -116,11 +128,16 @@ def build_model(root: Path, work: Path, *, program: str | None = None, trust: bo
         else:
             notes.append("CMake was not executed; pass --trust to use the real build system")
     report = analyze_project(root, port=True)
-    targets = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]
-               and (not program or t["name"] == program)]
+    executables = [t for t in report["targets"] if t["type"] == "executable" and t["sources"]]
+    targets = choose_programs(root, executables, program)
     if len(targets) != 1:
-        raise ValueError("cannot determine the program to build; use --program or --source-file. " + "; ".join(notes))
+        options = targets or executables
+        listed = f"{_ambiguous(options)}. " if options else ""
+        raise ValueError(f"cannot determine the program to build; {listed}use --program or --source-file. "
+                         + "; ".join(notes))
     target = targets[0]
+    if not program and (note := choice_note(target, executables)):
+        print(note)
     return Model(target["name"], tuple(target["sources"]), tuple(target.get("include_dirs", [])),
                  tuple(target.get("defines", [])), tuple(target.get("make_libraries", [])),
                  "static analysis", tuple(notes))
