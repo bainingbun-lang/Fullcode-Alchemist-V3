@@ -40,6 +40,10 @@ Recorded on an Android virtual display.
 
 All game names, art and code belong to their authors. These projects are not affiliated with FCA.
 
+## Example APKs
+
+Some APKs built with FCA are published here: https://github.com/bainingbun-lang/fca-apks
+
 ## What it can do
 
 - **`apk`**: one command from source to APK. It recognises the project (Ren'Py, RPG Maker, Gradle, jMonkeyEngine, CMake with SDL2, SDL3 or Qt, C/C++) and runs the matching route: `python -m fca apk PROJECT --output out --trust`. The Gradle route needs an Android SDK; pygame still uses its two commands. SDL2/SDL3 projects also take `--touch buttons.json` (on-screen buttons), `--data folder` (files shipped inside the APK), `--import-data FILE` (ask for the game's folder on first start) and `--env NAME=VALUE`.
