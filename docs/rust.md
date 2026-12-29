@@ -4,8 +4,8 @@
 
 Requisitos: rustup con `rustup target add aarch64-linux-android`, el NDK, `NDK_SYSROOT`, `ANDROID_JAR` y `FCA_ANDROID_KEYSTORE`. Cargo descarga las dependencias y ejecuta sus build.rs, por eso hace falta `--trust`. Se compila una copia del proyecto.
 
-macroquad usa la actividad Java que trae miniquad (`.MainActivity`). SDL2 usa la actividad de SDL (`.FcaSDLActivity`), compila SDL2 y los satélites pedidos por las características del crate y admite `--touch`, `--env`, `--data`, `--import-data` y `--arg VALOR` (argumento para el programa). La característica `gfx` necesita `GFX_LIB`.
+macroquad usa la actividad Java que trae miniquad (`.MainActivity`). SDL2 usa la actividad de SDL (`.FcaSDLActivity`), compila SDL2 y los satélites pedidos por las características del crate y admite `--touch`, `--env`, `--data`, `--import-data` y `--arg VALOR` (argumento para el programa). La característica `gfx` necesita `GFX_LIB`. Las versiones antiguas del crate sdl2 que suponen `char` con signo se corrigen en una copia.
 
-Los archivos del proyecto que no son código ni binarios de escritorio viajan dentro del APK con la misma ruta relativa. El APK no pide permisos, salvo INTERNET si el código usa la red de la biblioteca estándar.
+Los archivos del proyecto que no son código ni binarios de escritorio viajan dentro del APK con la misma ruta relativa. El APK no pide permisos, salvo INTERNET si el programa usa la red.
 
 No cubre winit sin macroquad, fltk-rs ni las características `bundled` o `static-link` de sdl2.

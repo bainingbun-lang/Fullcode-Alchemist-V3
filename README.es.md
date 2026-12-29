@@ -82,6 +82,8 @@ Necesita Python 3.10 o posterior. Devuelve JSON con los archivos C y C++, los ob
 python -m fca apk ./mi-proyecto --output ./salida --trust
 ```
 
+Los proyectos Rust con macroquad o SDL2 se compilan con Cargo: ver [docs/rust.md](docs/rust.md).
+
 Reconoce el proyecto y usa la ruta que le toca: Ren'Py (`--engine-version` si el juego no trae la carpeta `renpy/`), RPG Maker, Gradle (necesita el Android SDK), jMonkeyEngine, CMake con SDL2, SDL3 o Qt (acepta `--define NOMBRE=VALOR`), y C/C++ con `engine port` (ahí la salida debe ser nueva). pygame sigue con sus dos órdenes. Las opciones finas siguen en cada orden propia.
 
 ## Generar una APK

@@ -18,6 +18,7 @@ _DESKTOP = (b"\x7fELF", b"MZ", b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe")
 _BUILD_FILES = {"cargo.toml", "cargo.lock", "cross.toml", "rustfmt.toml", "clippy.toml", "rust-toolchain",
                 "rust-toolchain.toml"}
 _NETWORK = re.compile(r"\b(?:std::net\b|TcpStream|TcpListener|UdpSocket)")
+_NETWORK_CRATES = {"reqwest", "ureq", "hyper", "tungstenite", "renet", "laminar"}
 
 _RESIZE = "QuadNative.surfaceOnSurfaceChanged(surface, width, height);"
 
@@ -152,13 +153,36 @@ def copy_assets(folder: Path, destination: Path) -> None:
         shutil.copyfile(path, copy)
 
 
-def _sources(folder: Path) -> str:
-    return "\n".join(path.read_text(errors="replace") for path in sorted(folder.rglob("*.rs"))
+def _sources(folders: list[Path]) -> str:
+    return "\n".join(path.read_text(errors="replace") for folder in folders for path in sorted(folder.rglob("*.rs"))
                      if path.is_file() and "target" not in path.relative_to(folder).parts)
+
+
+def needs_network(metadata: dict, package: str) -> bool:
+    used = _closure(metadata, package)
+    packages = [item for item in metadata["packages"] if item["id"] in used]
+    local = [Path(item["manifest_path"]).parent for item in packages if not item.get("source")]
+    return bool({item["name"] for item in packages} & _NETWORK_CRATES or _NETWORK.search(_sources(local)))
 
 
 def _identifier(name: str) -> str:
     return "org.fca.rust.g" + re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def signed_char_patch(metadata: dict, folder: Path) -> list[str]:
+    for package in metadata["packages"]:
+        crate = Path(package["manifest_path"]).parent
+        affected = crate / "src/sdl2/gfx/primitives.rs"
+        if package["name"] != "sdl2" or not affected.is_file() or "as *mut i8" not in affected.read_text():
+            continue
+        shutil.copytree(crate, folder)
+        patched = folder / "src/sdl2/gfx/primitives.rs"
+        patched.write_text(patched.read_text().replace("as *mut i8", "as *mut _"))
+        manifest = folder / "Cargo.toml"
+        manifest.write_text(re.sub(r'(?m)^path\s*=\s*"sdl2-sys"\s*\n|path\s*=\s*"sdl2-sys"\s*,?\s*', "",
+                                   manifest.read_text()))
+        return ["--config", f"patch.crates-io.sdl2.path={json.dumps(str(folder))}"]
+    return []
 
 
 def _quad_java(metadata: dict, package: str, folder: Path) -> list[Path]:
@@ -237,7 +261,9 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
             prefixes = [sdl] + [recipes.build(f"sdl2_{name}", sysroot, native.Configuration)
                                 for name in _SATELLITES if name in features]
             search = [prefix / "lib" for prefix in prefixes]
+            libraries = [f"-lSDL2_{name}" for name in _SATELLITES if name in features]
             if "gfx" in features:
+                libraries.append("-lSDL2_gfx")
                 gfx = Path(os.environ.get("GFX_LIB", deps / "build/native/gfx-build/libSDL2_gfx.a"))
                 if not gfx.is_file():
                     raise ValueError(f"SDL2_gfx not found: set GFX_LIB ({gfx})")
@@ -245,13 +271,16 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
                 search.append(project / "objects")
             objects += [compile_c("fca_entry", sdlapk.entry_source(tuple(env))),
                         compile_c("fca_screen", sdlapk._SCREEN)]
-            flags += [*sdlapk._SCREEN_WRAPS, "-Wl,-u,SDL_main", "-lm"]
-        flags += ["-llog", *map(str, objects)]
+            flags += [*sdlapk._SCREEN_WRAPS, "-Wl,-u,SDL_main"]
+        flags += [*map(str, objects), "-llog"]
+        if engine != "miniquad":
+            flags += [*libraries, "-lSDL2", "-lm"]
 
+        patch = signed_char_patch(metadata, work / "sdl2")
         link = [part for flag in flags for part in ("-C", f"link-arg={flag}")]
         link += [part for folder in search for part in ("-L", f"native={folder}")]
-        run(cargo, "rustc", "--release", "--target", TARGET, "-p", crate["id"], "--bin", program, "-j", jobs,
-            "--", *link, cwd=root, env=environment)
+        run(cargo, "rustc", "--release", "--target", TARGET, "-p", crate["name"], "--bin", program, "-j", jobs,
+            *patch, "--", *link, cwd=root, env=environment)
         built = work / "target" / TARGET / "release" / program
         library = native_dir / "libmain.so"
         shutil.copy2(built, library)
@@ -265,9 +294,8 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
         identifier = _identifier(program)
         java = project / "java" / identifier.replace(".", "/")
         java.mkdir(parents=True)
-        code = _sources(crate_dir)
         permissions = ('  <uses-permission android:name="android.permission.INTERNET" />\n'
-                       if _NETWORK.search(code) else "")
+                       if needs_network(metadata, crate["id"]) else "")
         data_root = assets if engine == "miniquad" else assets / "fca-data"
         copy_assets(root, data_root)
         if crate_dir != root:
@@ -275,7 +303,7 @@ def package(source: Path, output: Path, jobs: int, *, data=(), env=(), touch: Pa
         for extra in data:
             shutil.copytree(extra, data_root, dirs_exist_ok=True)
         if engine == "miniquad":
-            for name in re.findall(r'set_pc_assets_folder\s*\(\s*"([^"]+)"', code):
+            for name in re.findall(r'set_pc_assets_folder\s*\(\s*"([^"]+)"', _sources([crate_dir])):
                 folder = (crate_dir / name).resolve()
                 if folder.is_dir() and folder.is_relative_to(root.resolve()):
                     copy_assets(folder, assets)

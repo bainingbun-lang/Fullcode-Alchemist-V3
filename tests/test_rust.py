@@ -75,6 +75,24 @@ class RustTests(unittest.TestCase):
         self.assertEqual(sorted(p.relative_to(destination).as_posix() for p in destination.rglob("*") if p.is_file()),
                          ["assets/a.png", "rom"])
 
+    def test_internet_only_when_the_program_uses_the_network(self):
+        self.write("src/main.rs", "fn main() {}")
+        metadata = {"packages": [{"id": "a", "name": "a", "manifest_path": str(self.root / "Cargo.toml")}],
+                    "resolve": {"nodes": [{"id": "a", "deps": []}]}}
+        self.assertFalse(rustapk.needs_network(metadata, "a"))
+        self.write("src/net.rs", "use std::net::TcpStream;")
+        self.assertTrue(rustapk.needs_network(metadata, "a"))
+
+    def test_old_sdl2_crate_is_patched_for_unsigned_char(self):
+        self.write("Cargo.toml", '[dependencies.sdl2-sys]\npath = "sdl2-sys"\nversion = "0.29"\n')
+        metadata = {"packages": [{"name": "sdl2", "manifest_path": str(self.root / "Cargo.toml")}]}
+        self.assertEqual(rustapk.signed_char_patch(metadata, self.base / "no"), [])
+        self.write("src/sdl2/gfx/primitives.rs", "f(buf as *mut i8)")
+        options = rustapk.signed_char_patch(metadata, self.base / "copy")
+        self.assertIn("patch.crates-io.sdl2.path=", options[1])
+        self.assertEqual((self.base / "copy/src/sdl2/gfx/primitives.rs").read_text(), "f(buf as *mut _)")
+        self.assertNotIn("path =", (self.base / "copy/Cargo.toml").read_text())
+
     def test_macroquad_manifest_asks_for_nothing(self):
         text = rustapk._quad_manifest("org.fca.rust.ga", "a", "")
         self.assertIn('android:name="org.fca.rust.ga.MainActivity"', text)
