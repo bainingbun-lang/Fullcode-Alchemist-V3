@@ -156,6 +156,30 @@ __attribute__((visibility("default"))) int SDL_main(int argc, char **argv)
 """
 
 
+# desktop allocators leave slack after a large block; Android's puts a guard page right behind it, so a program
+# that writes one element past its frame buffer runs on a PC and dies on the phone
+_SLACK = """#include <stddef.h>
+#include <stdint.h>
+static size_t room(size_t size) { return size >= 65536 && size < SIZE_MAX - 4096 ? size + 4096 : size; }
+void *__real_malloc(size_t);
+void *__real_calloc(size_t, size_t);
+void *__real_realloc(void *, size_t);
+void *__real__Znwm(size_t);
+void *__real__Znam(size_t);
+void *__wrap_malloc(size_t size) { return __real_malloc(room(size)); }
+void *__wrap_calloc(size_t count, size_t size)
+{
+    size_t total;
+    if (__builtin_mul_overflow(count, size, &total)) return __real_calloc(count, size);
+    return __real_calloc(1, room(total));
+}
+void *__wrap_realloc(void *data, size_t size) { return __real_realloc(data, room(size)); }
+void *__wrap__Znwm(size_t size) { return __real__Znwm(room(size)); }
+void *__wrap__Znam(size_t size) { return __real__Znam(room(size)); }
+"""
+_SLACK_WRAPS = tuple(f"-Wl,--wrap={name}" for name in ("malloc", "calloc", "realloc", "_Znwm", "_Znam"))
+
+
 # desktop games draw at the size of the window they ask for, which on a phone is a corner of the screen: the
 # window goes full screen and that size is stretched over it, keeping its shape
 _SCREEN = """typedef struct SDL_Window SDL_Window;
@@ -592,11 +616,12 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                 shutil.make_archive(str(assets / "data"), "zip", output / "source/data")
         else:
             objects = []
-            sources = [("fca_entry", entry_source(env, "fca_main")), ("fca_log", _stdio_log_source())]
-            wraps = ()
+            sources = [("fca_entry", entry_source(env, "fca_main")), ("fca_log", _stdio_log_source()),
+                       ("fca_slack", _SLACK)]
+            wraps = _SLACK_WRAPS
             if "SDL2" in sdl.name:
                 sources.append(("fca_screen", _SCREEN))
-                wraps = _SCREEN_WRAPS
+                wraps += _SCREEN_WRAPS
                 if any((folder / "libfcagles.a").is_file() for folder in _search_folders(build, words) + linked_folders(words)):
                     wraps += _GLES_WRAPS
                 elif any(word == "-lGL" or Path(word).name == "libGL.a" for word in words):
@@ -607,7 +632,7 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
                     wraps += ("-Wl,--wrap=glViewport",)
             elif "SDL3" in sdl.name and not sizes_itself(output / "source"):
                 sources.append(("fca_screen", _SCREEN3))
-                wraps = _SCREEN3_WRAPS
+                wraps += _SCREEN3_WRAPS
             for stem, source in sources:
                 (project / f"{stem}.c").write_text(source)
                 objects.append(str(project / f"{stem}.o"))
