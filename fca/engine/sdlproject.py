@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 from fca.analysis.detect import analyze_project
+from fca.engine import depends
 
 _UNITS = {".c", ".cc", ".cpp", ".cxx"}
 _HEADERS = {".h", ".hh", ".hpp", ".hxx", ".inl"}
@@ -71,7 +72,8 @@ def describe(source: Path) -> dict | None:
     included = {name for text in texts.values() for _, name in _INCLUDE.findall(text)}
     glut = any(_GLUT.fullmatch(name) for name in included)
     sdl = any(_SDL2.fullmatch(name) for name in included)
-    if not sdl and not glut:
+    glfw = "GLFW/glfw3.h" in included
+    if not sdl and not glut and not glfw:
         return None
     if any(_unguarded_windows(text) or _SDL1_ONLY.search(text) for text in texts.values()):
         return None
@@ -89,7 +91,10 @@ def describe(source: Path) -> dict | None:
                        if any(posixpath.basename(header) == f"SDL_{item}.h" for header in included)],
         "sdl": sdl,
         "glut": glut,
-        "gl": glut or any(re.fullmatch(r"(?:SDL2/)?SDL_opengl\.h|GL/glu?\.h", header) for header in included),
+        "glfw": glfw,
+        "gl": glut or glfw or depends.uses_gl(source),
+        "glu": "GL/glu.h" in included,
+        "libraries": [name for recipe in depends.included(source) for name in depends.LINKS.get(recipe, ())],
         "keys": used_keys(texts.values()),
         "standard": cxx_standard(texts.values()),
     }
@@ -171,7 +176,7 @@ def copy_data(root: Path, destination: Path) -> int:
 
 
 def touch_layout(keys: list[str]) -> dict | None:
-    used = {key.upper() for key in keys}
+    used = {"RETURN" if key.upper() == "ENTER" else key.upper() for key in keys}
     arrows = bool(used & {"UP", "DOWN", "LEFT", "RIGHT"})
     buttons = [{"key": android, "label": label} for name, android, label in
                (("SPACE", "SPACE", "SPACE"), ("RETURN", "ENTER", "ENTER")) if name in used]
@@ -184,7 +189,7 @@ def touch_layout(keys: list[str]) -> dict | None:
 
 
 def used_keys(texts) -> list[str]:
-    return sorted({key for text in texts for key in re.findall(r"\bSDL(?:K|_SCANCODE)_(\w+)\b", text)})
+    return sorted({key for text in texts for key in re.findall(r"\b(?:SDL(?:K|_SCANCODE)|GLFW_KEY)_(\w+)\b", text)})
 
 
 def arrow_layout(source: Path) -> dict | None:
@@ -212,6 +217,12 @@ def cmake_lists(info: dict, project: Path, generated: Path) -> str:
     for name in info["satellites"]:
         lines.append(f"find_package(SDL2_{name} REQUIRED)")
         libraries.append(f"SDL2_{name}::SDL2_{name}")
+    if info.get("glfw"):
+        lines.append("find_package(glfw3 REQUIRED)")
+        libraries.append("glfw")
+    libraries += info.get("libraries", [])
+    if info.get("glu") and not info["glut"]:
+        libraries += ["GLU", "GL", "m"]
     if info["glut"]:
         lines.append("find_package(GLUT REQUIRED)")
         libraries.append("glut")

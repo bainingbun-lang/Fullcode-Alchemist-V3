@@ -201,6 +201,24 @@ void __wrap_SDL_SetWindowSize(SDL_Window *window, int w, int h)
     if (renderer && w > 0 && h > 0) SDL_RenderSetLogicalSize(renderer, w, h);
 }
 """
+_GLES_WRAPS = tuple(f"-Wl,--wrap={name}" for name in
+                    ("SDL_GL_CreateContext", "SDL_GL_GetProcAddress", "glShaderSource"))
+
+
+_VIEWPORT = """
+void SDL_GL_GetDrawableSize(void *, int *, int *);
+void *SDL_GL_GetCurrentWindow(void);
+void __real_glViewport(int, int, int, int);
+
+void __wrap_glViewport(int x, int y, int w, int h)
+{
+    if (!x && !y && w == width && h == height && SDL_GL_GetCurrentWindow())
+        SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &w, &h);
+    __real_glViewport(x, y, w, h);
+}
+"""
+
+
 _SCREEN3 = """#include <stdbool.h>
 typedef struct SDL_Window SDL_Window;
 typedef struct SDL_Renderer SDL_Renderer;
@@ -314,8 +332,20 @@ void *__wrap_SDL_GL_GetProcAddress(const char *name)
 {
     return gl4es_GetProcAddress(name);
 }
+
+void gl4es_pre_swap(void);
+void gl4es_post_swap(void);
+void __real_SDL_GL_SwapWindow(void *);
+
+void __wrap_SDL_GL_SwapWindow(void *window)
+{
+    gl4es_pre_swap();
+    __real_SDL_GL_SwapWindow(window);
+    gl4es_post_swap();
+}
 """
-_GL_WRAPS = ("-Wl,--wrap=SDL_GL_CreateContext", "-Wl,--wrap=SDL_GL_GetProcAddress")
+_GL_WRAPS = ("-Wl,--wrap=SDL_GL_CreateContext", "-Wl,--wrap=SDL_GL_GetProcAddress",
+             "-Wl,--wrap=SDL_GL_SwapWindow")
 
 
 def link_command(build: Path, library: str = "libSDL") -> list[str]:
@@ -361,6 +391,14 @@ def _sdl_library(build: Path, words: list[str]) -> Path:
                 if (folder / f"lib{word[2:]}.so").is_file():
                     return folder / f"lib{word[2:]}.so"
     raise ValueError("the SDL library of the link was not found")
+
+
+def linked_folders(words: list[str]) -> list[Path]:
+    return [Path(word).parent for word in words if word.endswith((".a", ".so")) and Path(word).is_absolute()]
+
+
+def _draws_gl(words: list[str]) -> bool:
+    return any(word == "-lGL" or Path(word).name == "libGL.a" for word in words)
 
 
 def _mentions(folder: Path, text: bytes) -> bool:
@@ -509,12 +547,15 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
     if not touch and not library and (layout := sdlproject.arrow_layout(output / "source")):
         touch = project / "touch.json"
         touch.write_text(json.dumps(layout))
+    pad_line = ("        if (mSurface != null) addContentView(new FcaTouchPad(this, mSurface),\n"
+                "                new android.view.ViewGroup.LayoutParams(-1, -1));\n") if touch else ""
+    if touch or not library:
+        immersive = "" if library else (
+            "        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);\n"
+            "        new android.os.Handler().post(() -> getWindow().getDecorView().setSystemUiVisibility(5894));\n")
+        overrides += ("\n    @Override protected void onCreate(android.os.Bundle state) {\n"
+                      "        super.onCreate(state);\n" + immersive + pad_line + "    }\n")
     if touch:
-        overrides += (
-            "\n    @Override protected void onCreate(android.os.Bundle state) {\n"
-            "        super.onCreate(state);\n"
-            "        if (mSurface != null) addContentView(new FcaTouchPad(this, mSurface),\n"
-            "                new android.view.ViewGroup.LayoutParams(-1, -1));\n    }\n")
         pad = (Path(__file__).parent / "jmert/org/fca/jme/FcaTouchPad.java").read_text()
         pad = pad.replace("key = code == KeyEvent.KEYCODE_ESCAPE ? KeyEvent.KEYCODE_BACK : code;", "key = code;")
         (package_dir / "FcaTouchPad.java").write_text(pad.replace("package org.fca.jme;", f"package {identifier};"))
@@ -543,9 +584,14 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
             if "SDL2" in sdl.name:
                 sources.append(("fca_screen", _SCREEN))
                 wraps = _SCREEN_WRAPS
-                if any(word == "-lGL" or Path(word).name == "libGL.a" for word in words):
+                if any((folder / "libfcagles.a").is_file() for folder in _search_folders(build, words) + linked_folders(words)):
+                    wraps += _GLES_WRAPS
+                elif any(word == "-lGL" or Path(word).name == "libGL.a" for word in words):
                     sources.append(("fca_gl", _GL))
                     wraps += _GL_WRAPS
+                if _draws_gl(words) and "-Wl,--wrap=glViewport" not in words:
+                    sources = [(stem, text + _VIEWPORT if stem == "fca_screen" else text) for stem, text in sources]
+                    wraps += ("-Wl,--wrap=glViewport",)
             elif "SDL3" in sdl.name and not sizes_itself(output / "source"):
                 sources.append(("fca_screen", _SCREEN3))
                 wraps = _SCREEN3_WRAPS
@@ -578,7 +624,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
         manifest.write_text(_manifest_xml(
             identifier, name, '  <uses-permission android:name="android.permission.INTERNET" />\n' if internet else "",
             "sensorLandscape", not library).replace('minSdkVersion="24"', 'minSdkVersion="28"')
-            .replace("<application ", '<application android:extractNativeLibs="true" '))
+            .replace("<application ", '<application android:extractNativeLibs="true" ')
+            .replace("Theme.Material.NoActionBar", "Theme.Material.NoActionBar" if library else
+                     "Theme.Material.NoActionBar.Fullscreen"))
         run("javac", "--release", "11", "-classpath", platform_jar, "-d", project / "classes",
             *sorted(java.rglob("*.java")), *own,
             *sorted(package_dir.glob("*.java")))

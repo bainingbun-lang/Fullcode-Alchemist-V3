@@ -1,6 +1,7 @@
 """Libraries FCA builds from their own sources when a project asks for them."""
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
@@ -13,6 +14,7 @@ from pathlib import Path
 _PCSC_STUB = Path(__file__).with_name("compat") / "pcsc_stub.c"
 _GL4ES_PATCH = Path(__file__).with_name("compat") / "desktopgl" / "gl4es.patch"
 _PIC = "CMAKE_POSITION_INDEPENDENT_CODE=ON"
+_PROVIDE = Path(__file__).with_name("compat") / "provide.py"
 
 _STATIC = ("BUILD_SHARED_LIBS=OFF", "CMAKE_POLICY_VERSION_MINIMUM=3.5")
 _BOOST = ("system;asio;crc;variant;variant2;optional;pool;multi_index;intrusive;multiprecision;logic;date_time;"
@@ -23,6 +25,10 @@ def _github(name: str, tag: str, *settings: str, commands: tuple[str, ...] = (),
             url: str = "", needs: tuple[str, ...] = ()) -> dict:
     return {"url": url or f"https://github.com/{name}.git", "tag": tag, "settings": (*_STATIC, *settings),
             "commands": commands, "archive": archive, "needs": needs}
+
+
+def _provide(kind: str) -> str:
+    return 'python3 "' + str(_PROVIDE) + '" ' + kind + ' "{prefix}" "{cc}"'
 
 
 # commands are for libraries without CMake; {cc}, {cxx} and {prefix} are filled in and they run in the sources
@@ -173,8 +179,77 @@ RECIPES = {
         """{cc} -O2 -fPIC -DPKGVERSION='"keyutils"' -DPKGBUILD='"fca"' -c keyutils.c -o keyutils.o""",
         'mkdir -p "{prefix}/lib" "{prefix}/include" && llvm-ar rcs "{prefix}/lib/libkeyutils.a" keyutils.o'
         ' && cp keyutils.h "{prefix}/include/"')),
+    "glfw3": _github("glfw/glfw", "3.4", commands=(_provide("glfw"),), needs=("sdl2",)),
+    "fca-gles": _github("", "1", url="local", commands=(_provide("gles"),)),
+    "glew": _github("", "1", url="local", commands=(_provide("glew"),), needs=("opengl",)),
+    "stb": _github("nothings/stb", "21866938dc8288aec83f31bb02e655a0d3847cd7", commands=(_provide("stb"),)),
+    "sqlite3": _github("", "3.50.4", url="https://sqlite.org/2025", archive="sqlite-amalgamation-3500400.zip",
+                       commands=(_provide("sqlite3"),)),
+    "sdl2_gfx": _github("", "1.0.4", url="https://downloads.sourceforge.net/project/sdl2gfx",
+                        archive="SDL2_gfx-1.0.4.tar.gz", commands=(_provide("sdl2_gfx"),), needs=("sdl2",)),
+    "nlohmann_json": _github("nlohmann/json", "v3.12.0", "JSON_BuildTests=OFF"),
+    "spdlog": _github("gabime/spdlog", "v1.15.3", "SPDLOG_BUILD_EXAMPLE=OFF"),
+    "tinyxml2": _github("leethomason/tinyxml2", "11.0.0", "tinyxml2_BUILD_TESTING=OFF", _PIC),
+    "box2d": _github("erincatto/box2d", "v2.4.1", "BOX2D_BUILD_UNIT_TESTS=OFF", "BOX2D_BUILD_TESTBED=OFF", _PIC),
+    "enet": _github("lsalzman/enet", "v1.3.18", _PIC),
+    "entt": _github("skypjack/entt", "v3.15.0", "ENTT_INSTALL=ON"),
+    "pugixml": _github("zeux/pugixml", "v1.15", _PIC),
+    "yaml-cpp": _github("jbeder/yaml-cpp", "0.8.0", "YAML_CPP_BUILD_TESTS=OFF", "YAML_CPP_BUILD_TOOLS=OFF", _PIC),
+    "cglm": _github("recp/cglm", "v0.9.6", "CGLM_SHARED=OFF", "CGLM_STATIC=ON", _PIC),
+    "assimp": _github("assimp/assimp", "v5.4.3", "ASSIMP_BUILD_TESTS=OFF", "ASSIMP_WARNINGS_AS_ERRORS=OFF",
+                      "ASSIMP_BUILD_ZLIB=OFF", "ASSIMP_BUILD_ASSIMP_TOOLS=OFF", _PIC),
+    "tomlplusplus": _github("marzer/tomlplusplus", "v3.4.0"),
+    "cxxopts": _github("jarro2783/cxxopts", "v3.3.1", "CXXOPTS_BUILD_EXAMPLES=OFF", "CXXOPTS_BUILD_TESTS=OFF"),
+    "tinyobjloader": _github("tinyobjloader/tinyobjloader", "v2.0.0rc13", _PIC),
+    "libzip": _github("nih-at/libzip", "v1.11.4", "BUILD_TOOLS=OFF", "BUILD_REGRESS=OFF", "BUILD_EXAMPLES=OFF",
+                      "BUILD_DOC=OFF", "ENABLE_BZIP2=OFF", "ENABLE_LZMA=OFF", "ENABLE_ZSTD=OFF", "ENABLE_OPENSSL=OFF",
+                      "ENABLE_GNUTLS=OFF", "ENABLE_MBEDTLS=OFF", _PIC),
+    "glad": _github("Dav1dde/glad", "v0.1.36", "GLAD_INSTALL=ON", "GLAD_PROFILE=core", "GLAD_API=gl=3.3", _PIC),
 }
-_ALIASES = {"libpng": "png", "libcurl": "curl", "vorbisfile": "vorbis", "libqrencode": "qrencode",
+# the commit each tag or archive is expected to be
+PINS = {
+    "SDL2_gfx-1.0.4.tar.gz": "63e0e01addedc9df2f85b93a248f06e8a04affa014a835c2ea34bfe34e576262",
+    "sqlite-amalgamation-3500400.zip": "1d3049dd0f830a025a53105fc79fd2ab9431aea99e137809d064d8ee8356b032",
+    "sdl3": "4efb4a0d95e8187a77f2574d197e6843e483c5bf",
+    "sdl2": "5d249570393f7a37e037abf22cd6012a4cc56a71",
+    "sdl2_image": "12cb2e40330d256d9b1329647be8f366546d715c",
+    "sdl2_mixer": "b208916aed9250fe434360e6c6a95f0697bb7b01",
+    "sdl2_ttf": "2a891473eaf05ba1707a4b7913e6c4db7de7458a",
+    "sdl3_image": "9c8724d8d375b5576571ab1da7dd4ae384406308",
+    "sdl3_ttf": "a1ce3670aec736ecbf0936c43f2f0cc53aa61e5b",
+    "sdl3_mixer": "53390b72d605efddbd7385e6fcfcef592e9d82c0",
+    "opengl": "c9895df34cd466c23bc60c2bd3db3d87e98fcbe7",
+    "gl4es-shared": "c9895df34cd466c23bc60c2bd3db3d87e98fcbe7",
+    "freetype": "37515cf56ba3349656049edbed89ffc6f6466f2d",
+    "png": "cd952f49f95bb27154ae77dbb103032d95f6e580",
+    "ogg": "be05b13e98b048f0b5a0f5fa8ce514d56db5f822",
+    "vorbis": "0657aee69dec8508a0011f47f3b69d7538e9d262",
+    "openal": "dc7d7054a5b4f3bec1dc23a42fd616a0847af948",
+    "glm": "8d1fd52e5ab5590e2c81768ace50c72bae28f2ed",
+    "fmt": "208219daff58f2a7438f6931cc2ddc358acf33ef",
+    "physfs": "eb3383b532c5f74bfeb42ec306ba2cf80eed988c",
+    "lz4": "ebb370ca83af193212df4dcbadcc5d87bc0de2f0",
+    "jpeg": "1c00544ba99ec151c3f4aa3c93c099f9079950cc",
+    "curl": "e84766b621302deca6061aa5687a24e73bfaabbe",
+    "glfw3": "7b6aead9fb88b3623e3b3725ebb42670cbe4c579",
+    "stb": "21866938dc8288aec83f31bb02e655a0d3847cd7",
+    "nlohmann_json": "55f93686c01528224f448c19128836e7df245f72",
+    "spdlog": "6fa36017cfd5731d617e1a934f0e5ea9c4445b13",
+    "tinyxml2": "9148bdf719e997d1f474be6bcc7943881046dba1",
+    "box2d": "9ebbbcd960ad424e03e5de6e66a40764c16f51bc",
+    "enet": "2662c0de09e36f2a2030ccc2c528a3e4c9e8138a",
+    "entt": "d4014c74dc3793aba95ae354d6e23a026c2796db",
+    "pugixml": "ee86beb30e4973f5feffe3ce63bfa4fbadf72f38",
+    "yaml-cpp": "f7320141120f720aecc4c32be25586e7da9eb978",
+    "cglm": "144d1e7c29b3b0c6dede7917a0476cc95248559c",
+    "assimp": "c35200e38ea8f058812b83de2ef32c6093b0ece2",
+    "tomlplusplus": "30172438cee64926dc41fdd9c11fb3ba5b2ba9de",
+    "cxxopts": "44380e5a44706ab7347f400698c703eb2a196202",
+    "tinyobjloader": "2945a967c5303b2c8c14174117c45f3302591150",
+    "libzip": "6f8a0cdd24a0dc6cce9dac4a7679da784ab124ea",
+    "glad": "1ecd45775d96f35170458e6b148eb0708967e402",
+}
+_ALIASES = {"glfw": "glfw3", "libpng": "png", "libcurl": "curl", "vorbisfile": "vorbis", "libqrencode": "qrencode",
             "libargon2": "argon2", "libmad": "mad", "libjpeg": "jpeg", "flac++": "flac", "avif": "libavif", "minizip-ng": "minizip", "libtorrent": "libtorrentrasterbar"}
 _MISSING = tuple(map(re.compile, (
     r'package configuration file provided by\s+"([\w.+-]+)"',
@@ -211,9 +286,14 @@ def sources(name: str, root: Path) -> Path:
         return target
     shutil.rmtree(target, ignore_errors=True)
     root.mkdir(parents=True, exist_ok=True)
-    if recipe["archive"]:
+    pin = PINS.get(recipe["archive"] or name)
+    if recipe["url"].startswith("local"):
+        target.mkdir()
+    elif recipe["archive"]:
         archive = root / "source.archive"
         urllib.request.urlretrieve(recipe["url"].removesuffix(".git") + "/" + recipe["archive"], archive)
+        if pin and hashlib.sha256(archive.read_bytes()).hexdigest() != pin:
+            raise ValueError(f"the download of {name} is not the expected file")
         if recipe["archive"].endswith(".zip"):
             with zipfile.ZipFile(archive) as package:
                 package.extractall(root / "unpacked")
@@ -223,18 +303,37 @@ def sources(name: str, root: Path) -> Path:
         next((root / "unpacked").iterdir()).rename(target)
         archive.unlink()
     else:
-        clone = subprocess.run(["git", "-c", "advice.detachedHead=false", "clone", "-q", "--depth", "1",
-                                "--recurse-submodules", "--shallow-submodules", "--branch", recipe["tag"],
-                                recipe["url"], str(target)], capture_output=True, text=True, errors="replace")
-        if clone.returncode:
-            raise ValueError(f"cannot download {name}: {clone.stderr[-500:]}")
+        quiet = ["git", "-c", "advice.detachedHead=false"]
+        by_commit = recipe["tag"] == pin
+        steps = ([["init", "-q", str(target)], ["-C", str(target), "fetch", "-q", "--depth", "1", recipe["url"], pin],
+                  ["-C", str(target), "checkout", "-q", "FETCH_HEAD"]] if by_commit else
+                 [["clone", "-q", "--depth", "1", "--recurse-submodules", "--shallow-submodules", "--branch",
+                   recipe["tag"], recipe["url"], str(target)]])
+        for step in steps:
+            done = subprocess.run([*quiet, *step], capture_output=True, text=True, errors="replace")
+            if done.returncode:
+                raise ValueError(f"cannot download {name}: {done.stderr[-500:]}")
+        if pin and subprocess.run([*quiet, "-C", str(target), "rev-parse", "HEAD"], capture_output=True,
+                                  text=True).stdout.strip() != pin:
+            raise ValueError(f"the tag of {name} no longer is the expected commit")
     (root / "fetched").touch()
     return target
 
 
+def folder(name: str) -> str:
+    """Where a library is built; FCA's own parts are rebuilt when they change."""
+    recipe = RECIPES[name]
+    stamp = ""
+    if any(str(_PROVIDE) in command for command in recipe["commands"]):
+        compat = _PROVIDE.parent
+        own = sorted(path for part in ("glfw", "gles") for path in (compat / part).rglob("*") if path.is_file())
+        stamp = "-" + hashlib.sha256(b"".join(path.read_bytes() for path in (_PROVIDE, *own))).hexdigest()[:8]
+    return f"{name}-{recipe['tag']}{stamp}"
+
+
 def build(name: str, sysroot: Path, configuration) -> Path:
     recipe = RECIPES[name]
-    root = Path(os.environ.get("FCA_DEPS", Path.home() / "fca-deps")) / "source-deps" / f"{name}-{recipe['tag']}"
+    root = Path(os.environ.get("FCA_DEPS", Path.home() / "fca-deps")) / "source-deps" / folder(name)
     prefix, done = root / "prefix", root / "installed"
     if done.is_file():
         return prefix

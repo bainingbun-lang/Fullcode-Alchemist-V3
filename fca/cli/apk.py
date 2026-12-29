@@ -9,14 +9,15 @@ from pathlib import Path
 
 from fca.analysis.importer import import_project
 from fca.build.gradle import build_gradle
-from fca.engine import allegro, jme, profiles, pythonapk, raylib, rustapk, sdlproject, sfml, swing, terminal
+from fca.engine import allegro, depends, jme, profiles, pythonapk, raylib, rustapk, sdlproject, sfml, swing, terminal
 from fca.engine.native import _USES_SDL2, survey
 from fca.engine.pipeline import port
 from fca.engines import detect_engine, find_android_jar, renpy, rpgmaker
 
 _GRADLE = ("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts")
 _NATIVE = {".c", ".cc", ".cpp", ".cxx", ".vcxproj"}
-_SURVEY = (r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6|GLUT)\b|"
+_SURVEY = (r"(?i)find_package\s*\(\s*(SDL2|SDL3|Qt6|GLUT|glfw3)\b|"
+           r"fetchcontent_declare\s*\(\s*(SDL|glfw)|add_subdirectory\s*\([^)]*(glfw|SDL)|"
            r"pkg_(check_modules|search_module)\s*\([^)]*\b(sdl2|SDL2)\b")
 
 
@@ -64,7 +65,8 @@ def choose(source: Path) -> str:
         return "raylib"
     if allegro.detects(source):
         return "allegro"
-    if _contains(source, "CMakeLists.txt", _SURVEY):
+    if _contains(source, "CMakeLists.txt", _SURVEY) or (
+            (source / "CMakeLists.txt").is_file() and depends.uses_glfw(source)):
         return "survey"
     if (source / "CMakeLists.txt").is_file() or any(path.suffix.lower() in _NATIVE for path in source.rglob("*")):
         if terminal.matches(source):

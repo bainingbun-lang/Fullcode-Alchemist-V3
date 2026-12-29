@@ -7,7 +7,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from fca.engine import desktopgl, ndk, qt, qtapk, recipes, sdlapk
+from fca.engine import depends, desktopgl, ndk, qt, qtapk, recipes, sdlapk
 from fca.engine.abi import ARM64
 from fca.engine.toolchain import parse_diagnostics, parse_link
 
@@ -342,13 +342,17 @@ def _links(scripts: str, library: str) -> bool:
 
 
 def prepare_graphics(configuration: Configuration) -> None:
-    scripts = "\n".join(re.sub(r"#[^\n]*", "", path.read_text(errors="replace"))
-                        for path in configuration.source.rglob("CMakeLists.txt") if not path.is_symlink())
-    sdl = _USES_SDL2.search(scripts)
-    scripts = re.sub(r"#[^\n]*", "", (configuration.source / "CMakeLists.txt").read_text(errors="replace"))
+    source = configuration.source
+    everything = depends.scripts(source)
+    sdl = _USES_SDL2.search(everything)
+    top = re.sub(r"#[^\n]*", "", (source / "CMakeLists.txt").read_text(errors="replace"))
     if sdl:
         configuration.app_flags = "-DSDL_MAIN_HANDLED"
-    if _GLUT.search(scripts) or _links(scripts, r"(?:(?:free)?glut(?:::glut)?|\$\{GLUT_LIBRAR(?:Y|IES)\})"):
+    glfw = depends.uses_glfw(source)
+    links_gl = _links(everything, r"(?:(?:OpenGL::)?GL|GLEW::GLEW|GLEW|\$\{OPENGL_LIBRAR(?:Y|IES)\}|\$\{OPENGL_gl_LIBRARY\})")
+    included = depends.includes(source)
+    uses_sdl = sdl or any(re.fullmatch(r"(?:SDL2/)?SDL\.h", name) for name in included)
+    if _GLUT.search(top) or _links(top, r"(?:(?:free)?glut(?:::glut)?|\$\{GLUT_LIBRAR(?:Y|IES)\})"):
         deps = [recipes.build(name, configuration.sysroot, Configuration) for name in ("sdl2", "opengl", "glu")]
         prefix = desktopgl.build_glut(configuration.sysroot, configuration.build.parent / "glut", *deps)
         configuration.prefixes.extend([prefix, *deps])
@@ -356,8 +360,31 @@ def prepare_graphics(configuration: Configuration) -> None:
         configuration.defines += [f"CMAKE_{language}_STANDARD_LIBRARIES={shared}" for language in ("C", "CXX")]
         configuration.applied.extend(["built-from-source:sdl2", "built-from-source:opengl",
                                       "built-from-source:glu", "glut-sdl2"])
-    elif sdl and _links(scripts, r"(?:OpenGL::)?GL"):
-        configuration.applied.append(configuration.from_source("opengl"))
+    elif glfw or uses_sdl and (links_gl or depends.uses_gl(source)):
+        if depends.modern_gl(source):
+            configuration.applied.append(configuration.from_source("fca-gles"))
+        else:
+            configuration.applied.append(configuration.from_source("opengl"))
+            if "GL/glew.h" in included or re.search(r"(?i)find_package\s*\(\s*GLEW\b", everything):
+                configuration.applied.append(configuration.from_source("glew"))
+            if "GL/glu.h" in included:
+                configuration.applied.append(configuration.from_source("glu"))
+        if glfw:
+            configuration.applied.append(configuration.from_source("glfw3"))
+            headers = configuration.prefixes[-1] / "include"
+            configuration.defines += depends.shim_glfw(source, configuration.build.parent / "glfw-shim", headers)
+
+
+def provide_declared(configuration: Configuration) -> None:
+    for name in dict.fromkeys((*depends.declared(configuration.source), *depends.included(configuration.source))):
+        if name in ("sdl2", "sdl3", "glew", "glfw3") or name not in recipes.RECIPES:
+            continue
+        if f"built-from-source:{name}" in configuration.applied:
+            continue
+        try:
+            configuration.applied.append(configuration.from_source(name))
+        except (ValueError, OSError) as error:
+            print(f"could not provide {name}: {error}")
 
 
 def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: tuple[str, ...] = (), jobs: int = 2,
@@ -365,7 +392,9 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
            env: tuple[str, ...] = (), marker: str | None = None) -> dict:
     source, output = Path(source).resolve(), Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
+    original = source
     source, transforms = prepare_source(source, output)
+    transforms += depends.submodules(source, original)
     sysroot = sysroot or ndk_sysroot()
     # one cache for every build directory, keyed by relative paths
     os.environ.setdefault("CCACHE_BASEDIR", str(output))
@@ -379,6 +408,7 @@ def survey(source: Path, output: Path, *, sysroot: Path | None = None, defines: 
         configuration = Configuration(source, output / "build", sysroot, defines)
         configuration.follow_unfound = True
         prepare_graphics(configuration)
+        provide_declared(configuration)
         configured = configuration.run()
         if configured and configuration.app_flags and sdlapk.android_library(output / "build"):
             configuration.app_flags = ""  # a project that knows Android wants SDL to rename it
