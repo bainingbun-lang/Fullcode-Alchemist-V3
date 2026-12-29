@@ -1,0 +1,1 @@
+LEFT, MIDDLE, RIGHT = 1, 2, 4
