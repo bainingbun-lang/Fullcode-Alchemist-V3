@@ -306,6 +306,29 @@ def sizes_itself(source: Path) -> bool:
 _SCREEN_WRAPS = tuple(f"-Wl,--wrap=SDL_{name}" for name in ("CreateWindow", "CreateRenderer", "SetWindowSize", "GetMouseState"))
 
 
+_FONT = """#include <string.h>
+typedef struct _TTF_Font TTF_Font;
+TTF_Font *__real_TTF_OpenFont(const char *, int);
+
+TTF_Font *__wrap_TTF_OpenFont(const char *file, int size)
+{
+    static const char *const desktop[] = {"/usr/share/fonts/", "/usr/local/share/fonts/", "/Library/Fonts/",
+                                          "/System/Library/Fonts/", "C:/Windows/Fonts/", "C:\\\\Windows\\\\Fonts\\\\"};
+    if (!file) return 0;
+    TTF_Font *font = __real_TTF_OpenFont(file, size);
+    for (unsigned i = 0; !font && i < sizeof desktop / sizeof *desktop; i++)
+        if (!strncmp(file, desktop[i], strlen(desktop[i])))
+            font = __real_TTF_OpenFont("/system/fonts/Roboto-Regular.ttf", size);
+    return font;
+}
+"""
+_FONT_WRAPS = ("-Wl,--wrap=TTF_OpenFont",)
+
+
+def _uses_ttf(words: list[str]) -> bool:
+    return any(word == "-lSDL2_ttf" or Path(word).name.startswith("libSDL2_ttf") for word in words)
+
+
 # gl4es translates desktop OpenGL; it needs an OpenGL ES context and has to be told how to reach it
 _GL = """void initialize_gl4es(void);
 void set_getprocaddress(void *(*)(const char *));
@@ -613,6 +636,9 @@ def package(build: Path, output: Path, sysroot: Path, data: tuple[Path, ...] = (
             elif "SDL3" in sdl.name and not sizes_itself(output / "source"):
                 sources.append(("fca_screen", _SCREEN3))
                 wraps = _SCREEN3_WRAPS
+            if "SDL2" in sdl.name and _uses_ttf(words):
+                sources.append(("fca_font", _FONT))
+                wraps += _FONT_WRAPS
             for stem, source in sources:
                 (project / f"{stem}.c").write_text(source)
                 objects.append(str(project / f"{stem}.o"))

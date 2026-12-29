@@ -74,5 +74,17 @@ class ImmediateGlTests(unittest.TestCase):
         self.assertIn("__wrap_SDL_GL_SetAttribute", sdlapk._GL)
 
 
+class FontTests(unittest.TestCase):
+    def test_wraps_only_programs_linked_with_sdl_ttf(self):
+        self.assertTrue(sdlapk._uses_ttf(["clang++", "-lSDL2", "-lSDL2_ttf"]))
+        self.assertTrue(sdlapk._uses_ttf(["/opt/lib/libSDL2_ttf.a"]))
+        self.assertFalse(sdlapk._uses_ttf(["-lSDL2", "-lSDL2_image"]))
+
+    def test_desktop_font_paths_fall_back_to_the_android_font(self):
+        self.assertIn('"/Library/Fonts/"', sdlapk._FONT)
+        self.assertIn("/system/fonts/Roboto-Regular.ttf", sdlapk._FONT)
+        self.assertIn("__wrap_TTF_OpenFont", sdlapk._FONT)
+
+
 if __name__ == "__main__":
     unittest.main()
